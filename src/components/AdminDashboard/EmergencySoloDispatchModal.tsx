@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useAccessibleModal } from '../../lib/useAccessibleModal';
 import { AlertTriangle, Copy, CheckCircle2, MessageSquare, Mail, ExternalLink, ShieldAlert, X, Send } from 'lucide-react';
 import { Order } from '../../types';
 import { logSubcontractorEmergency } from '../../lib/db';
@@ -133,16 +134,24 @@ Wiesbaden Hub`;
     setTimeout(() => setCopiedEmail(false), 2500);
   };
 
+  const { dialogRef } = useAccessibleModal({ isOpen, onClose });
+
   const handleOpenWhatsapp = () => {
     const cleanPhone = subcontractorPhone.replace(/[^0-9]/g, '');
     const encodedText = encodeURIComponent(smsDispatchText);
-    window.open(`https://wa.me/${cleanPhone}?text=${encodedText}`, '_blank');
+    const link = document.createElement('a');
+    link.href = `https://wa.me/${cleanPhone}?text=${encodedText}`;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
   };
 
   const handleOpenMailto = () => {
     const subject = encodeURIComponent(isDe ? `DRINGEND: UN 3373 Transport Delegierung - ${order.trackingNumber}` : `URGENT: UN 3373 Transport Delegation - ${order.trackingNumber}`);
     const body = encodeURIComponent(emailDispatchText);
-    window.open(`mailto:dispatch@express-courier-hessen.de?subject=${subject}&body=${body}`, '_blank');
+    window.location.href = `mailto:dispatch@express-courier-hessen.de?subject=${subject}&body=${body}`;
   };
 
   const handleConfirmDelegation = () => {
@@ -195,8 +204,8 @@ Wiesbaden Hub`;
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-slate-900 border border-amber-500/50 rounded-2xl w-full max-w-3xl overflow-hidden shadow-2xl text-slate-100 my-auto">
+    <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="solo-dispatch-title">
+      <div ref={dialogRef} tabIndex={-1} className="bg-slate-900 border border-amber-500/50 rounded-2xl w-full max-w-3xl overflow-hidden shadow-2xl text-slate-100 my-auto">
         
         {/* Header */}
         <div className="bg-amber-950/80 border-b border-amber-700/60 p-4 flex items-center justify-between">
@@ -205,7 +214,7 @@ Wiesbaden Hub`;
               <AlertTriangle className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="font-bold text-base text-amber-200">
+              <h3 id="solo-dispatch-title" className="font-bold text-base text-amber-200">
                 {isDe ? 'Solo-Kurier Notfall-Disposition & Subunternehmer-Delegation' : 'Solo Operator Emergency Dispatch & Subcontractor Delegation'}
               </h3>
               <p className="text-xs text-amber-300/80">
@@ -213,7 +222,11 @@ Wiesbaden Hub`;
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white p-1 rounded-lg">
+          <button 
+            onClick={onClose} 
+            aria-label={isDe ? 'Schließen' : 'Close'} 
+            className="text-slate-400 hover:text-white p-2 rounded-lg min-w-[44px] min-h-[44px] flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+          >
             <X className="w-5 h-5" />
           </button>
         </div>

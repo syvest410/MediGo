@@ -72,54 +72,45 @@ app.set('trust proxy', 1);
 
 // HTTP Security Headers via Helmet
 app.use(helmet({
-  contentSecurityPolicy: false,
+  contentSecurityPolicy: {
+    reportOnly: true,
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"], // Justification: required for Tailwind dynamic utility classes and React inline telemetry styles
+      imgSrc: ["'self'", 'data:', 'blob:'],
+      fontSrc: ["'self'"],
+      connectSrc: ["'self'"],
+      frameAncestors: ["'none'"],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+      upgradeInsecureRequests: null,
+    },
+  },
+  referrerPolicy: {
+    policy: 'strict-origin-when-cross-origin',
+  },
   crossOriginEmbedderPolicy: false,
 }));
 
-function parseOriginSafely(value: string): string | null {
-  try {
-    return new URL(value).origin.toLowerCase();
-  } catch {
-    const trimmed = value.trim().toLowerCase();
-    return trimmed ? trimmed : null;
-  }
-}
+// Permissions-Policy: deny microphone & geolocation, allow camera for specimen barcode scanning
+app.use((_req, res, next) => {
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
+  next();
+});
 
-// CORS policy with strict allowlist
-const rawAllowedOrigins = process.env.ALLOWED_ORIGINS || '';
-const allowedOrigins = new Set<string>();
+import { isAllowedOrigin } from './origins';
 
-// Localhost origins
-['http://localhost:3000', 'http://localhost:5173', 'http://127.0.0.1:3000', 'http://127.0.0.1:5173'].forEach(o => allowedOrigins.add(o));
-
-if (process.env.APP_URL) {
-  const parsed = parseOriginSafely(process.env.APP_URL);
-  if (parsed) allowedOrigins.add(parsed);
-}
-if (rawAllowedOrigins) {
-  rawAllowedOrigins.split(',').forEach(item => {
-    const parsed = parseOriginSafely(item);
-    if (parsed) allowedOrigins.add(parsed);
-  });
-}
-if (process.env.VERCEL_URL) {
-  allowedOrigins.add(`https://${process.env.VERCEL_URL.toLowerCase().trim()}`);
-}
-if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
-  allowedOrigins.add(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.toLowerCase().trim()}`);
-}
-allowedOrigins.add('https://aistudio.google.com');
-
+// CORS policy with consolidated origin allowlist
 app.use(cors({
   origin: (origin, callback) => {
+    // Requests without an Origin header are allowed (non-browser clients)
     if (!origin) return callback(null, true);
-    const normalized = origin.toLowerCase().trim();
-    if (
-      allowedOrigins.has(normalized) ||
-      (normalized.endsWith('.run.app') && (normalized.includes('ais-dev-') || normalized.includes('ais-pre-')))
-    ) {
+    if (isAllowedOrigin(origin)) {
       return callback(null, true);
     }
+    // Disallowed origins get no CORS headers
     return callback(null, false);
   },
   credentials: true,

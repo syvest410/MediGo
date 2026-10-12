@@ -26,9 +26,9 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
   const [qrModalOrder, setQrModalOrder] = useState<Order | null>(null);
 
   // Form state
-  const [pickupClinic, setPickupClinic] = useState(isDe ? 'Universitätsklinikum Frankfurt' : 'Universitätsklinikum Frankfurt');
-  const [pickupAddr, setPickupAddr] = useState('Theodor-Stern-Kai 7, 60590 Frankfurt am Main');
-  const [deliveryLab, setDeliveryLab] = useState(isDe ? 'Bios Laborzentrum Wiesbaden' : 'Bios Laborzentrum Wiesbaden');
+  const [pickupClinic, setPickupClinic] = useState(isDe ? 'Musterklinikum Frankfurt' : 'Frankfurt Sample Clinic');
+  const [pickupAddr, setPickupAddr] = useState('Musterstraße 1, 60311 Frankfurt am Main');
+  const [deliveryLab, setDeliveryLab] = useState(isDe ? 'Bios Laborzentrum Wiesbaden (Muster)' : 'Bios Sample Laboratory Wiesbaden');
   const [deliveryAddr, setDeliveryAddr] = useState('Hagenauer Str. 47, 65203 Wiesbaden');
   const [transportType, setTransportType] = useState<TransportType>('REFRIGERATED_2_8C');
   const [sampleCategory, setSampleCategory] = useState(isDe ? 'UN 3373 Biologischer Stoff Kategorie B (Blut/Serum)' : 'UN 3373 Biological Substance Category B (Blood/Serum)');

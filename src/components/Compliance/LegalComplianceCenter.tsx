@@ -204,7 +204,7 @@ export const LegalComplianceCenter: React.FC = () => {
 
               <div className="bg-slate-900 p-3 rounded-lg border border-slate-800 space-y-1">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-white">{isDe ? '2. Deutsches Transfusionsgesetz (§ 15 TFG)' : '2. German Transfusionsgesetz (§ 15 TFG)'}</span>
+                  <span className="font-bold text-white">{isDe ? '2. Deutsches Transfusionsgesetz (TFG)' : '2. German Transfusionsgesetz (TFG)'}</span>
                   <span className="text-emerald-400 font-mono font-bold">{isDe ? 'Erfüllt' : 'Compliant'}</span>
                 </div>
                 <p className="text-slate-400">

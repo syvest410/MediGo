@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useAccessibleModal } from '../../lib/useAccessibleModal';
 import medigoLogoImg from '../../assets/images/medigo_logo_1785514597465.jpg';
 import { 
   Lock, 
@@ -46,10 +47,10 @@ interface DemoRoleInfo {
 const DEMO_ROLES: DemoRoleInfo[] = [
   {
     role: 'CLIENT_CLINIC',
-    name: 'Dr. Martin Hoffmann',
-    email: 'probeneingang@kgu.de',
-    pinOrContract: 'CTR-2026-UKF-HE-01',
-    org: 'Universitätsklinikum Frankfurt am Main',
+    name: 'Dr. M. Mustermann',
+    email: 'probeneingang@beispiel-klinik.de',
+    pinOrContract: 'CTR-DEMO-0001',
+    org: 'Musterklinikum Hessen (Beispiel)',
     view: 'CLIENT_PORTAL',
     leastPrivilegeTitle: 'Clinic Client Isolation (GDPR Art. 9 & BDSG)',
     allowed: [
@@ -65,8 +66,8 @@ const DEMO_ROLES: DemoRoleInfo[] = [
   },
   {
     role: 'DRIVER',
-    name: 'Hans Schmidt (Kurier 104)',
-    email: 'hans.schmidt@medigo-hessen.de',
+    name: 'M. Kurier (Fahrpersonal)',
+    email: 'kurier@beispiel.de',
     pinOrContract: '1044',
     org: 'MediGo Hessen Kurierflotte',
     view: 'DRIVER_MOBILE',
@@ -84,14 +85,14 @@ const DEMO_ROLES: DemoRoleInfo[] = [
   },
   {
     role: 'LAB_STAFF',
-    name: 'Sabine Neumann (Laborleitung)',
-    email: 'empfang@synlab-hessen.de',
-    pinOrContract: 'CTR-2026-SYNLAB-04',
-    org: 'Synlab Medizinisches Versorgungszentrum Frankfurt',
+    name: 'S. Muster (Laborleitung)',
+    email: 'empfang@beispiel-labor.de',
+    pinOrContract: 'CTR-DEMO-0002',
+    org: 'Musterlabor Hessen (Beispiel)',
     view: 'DISPATCH_DASHBOARD',
     leastPrivilegeTitle: 'Laboratory Receiving Gatekeeper',
     allowed: [
-      'View inbound diagnostic shipments destined for Synlab',
+      'View inbound diagnostic shipments destined for laboratory',
       'Sign digital reception protocols & sample condition check',
       'Verify temperature compliance upon arrival'
     ],
@@ -164,6 +165,8 @@ export const LoginPortalModal: React.FC<LoginPortalModalProps> = ({
   const [signUpPassword, setSignUpPassword] = useState('');
   const [signUpSuccessMsg, setSignUpSuccessMsg] = useState('');
 
+  const { dialogRef } = useAccessibleModal({ isOpen, onClose });
+
   if (!isOpen) return null;
 
   const handleRoleChange = (role: Role) => {
@@ -228,8 +231,8 @@ export const LoginPortalModal: React.FC<LoginPortalModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-4xl overflow-hidden shadow-2xl text-slate-100 my-auto">
+    <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="login-portal-title">
+      <div ref={dialogRef} className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-4xl overflow-hidden shadow-2xl text-slate-100 my-auto" tabIndex={-1}>
         
         {/* Header */}
         <div className="bg-slate-800/90 border-b border-slate-700 p-4 flex items-center justify-between">
@@ -243,9 +246,9 @@ export const LoginPortalModal: React.FC<LoginPortalModalProps> = ({
               />
             </div>
             <div>
-              <h3 className="font-extrabold text-base text-white flex items-center space-x-2">
+              <h3 id="login-portal-title" className="font-extrabold text-base text-white flex items-center space-x-2">
                 <span>{isDe ? 'MediGo Sicherheits- & Rollen-Zugangsportal' : 'MediGo Security & Role Access Portal'}</span>
-                <span className="text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 px-2 py-0.5 rounded font-mono font-bold">
+                <span className="text-xs bg-emerald-950 text-emerald-300 border border-emerald-800 px-2 py-0.5 rounded font-mono font-bold">
                   {isDe ? 'PoLP Aktiv' : 'PoLP Active'}
                 </span>
               </h3>
@@ -257,7 +260,7 @@ export const LoginPortalModal: React.FC<LoginPortalModalProps> = ({
             </div>
           </div>
 
-          <button onClick={onClose} className="text-slate-400 hover:text-white p-1 rounded-lg">
+          <button onClick={onClose} aria-label={isDe ? 'Schließen' : 'Close'} className="text-slate-400 hover:text-white p-2 rounded-lg min-w-[44px] min-h-[44px] flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -535,7 +538,7 @@ export const LoginPortalModal: React.FC<LoginPortalModalProps> = ({
                         required
                         value={signUpEmail}
                         onChange={(e) => setSignUpEmail(e.target.value)}
-                        placeholder="e.g. s.miller@klinikum-hessen.de"
+                        placeholder="e.g. kontakt@beispiel-praxis.de"
                         className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-red-500"
                       />
                     </div>
@@ -560,7 +563,7 @@ export const LoginPortalModal: React.FC<LoginPortalModalProps> = ({
                         type="text"
                         value={signUpOrg}
                         onChange={(e) => setSignUpOrg(e.target.value)}
-                        placeholder="e.g. Klinikum Offenbach am Main"
+                        placeholder="e.g. Musterklinikum"
                         className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-red-500"
                       />
                     </div>
@@ -572,7 +575,7 @@ export const LoginPortalModal: React.FC<LoginPortalModalProps> = ({
                           type="text"
                           value={signUpContractOrPin}
                           onChange={(e) => setSignUpContractOrPin(e.target.value)}
-                          placeholder="e.g. CTR-2026-OFFENBACH"
+                          placeholder="e.g. CTR-DEMO-0000"
                           className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-red-500 font-mono"
                         />
                       </div>
@@ -607,7 +610,7 @@ export const LoginPortalModal: React.FC<LoginPortalModalProps> = ({
 
                   <div className="bg-slate-900/90 border border-slate-800 p-3 rounded-lg text-[11px] text-slate-400 flex items-center justify-between">
                     <span>Account will be registered with role scope: <strong className="text-white">{signUpRole}</strong></span>
-                    <span className="text-emerald-400 font-mono font-bold">DSGVO Compliant</span>
+                    <span className="text-emerald-400 font-mono font-bold">DSGVO (Art. 6 & 9)</span>
                   </div>
 
                   <div className="flex justify-end pt-2">

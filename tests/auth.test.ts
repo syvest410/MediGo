@@ -84,6 +84,89 @@ describe('Security & Authentication Test Suite', () => {
         });
       }).toThrow();
     });
+
+    it('validateJwtSecret rejects values containing "replace_with"', () => {
+      const original = process.env.JWT_SECRET;
+      try {
+        process.env.JWT_SECRET = 'replace_with_a_super_strong_production_key_123456789!';
+        expect(() => validateJwtSecret()).toThrow(/insecure placeholder/);
+      } finally {
+        process.env.JWT_SECRET = original;
+      }
+    });
+
+    it('validateJwtSecret rejects values containing "changeme"', () => {
+      const original = process.env.JWT_SECRET;
+      try {
+        process.env.JWT_SECRET = 'changeme_production_key_with_sufficient_length_123456789!';
+        expect(() => validateJwtSecret()).toThrow(/insecure placeholder/);
+      } finally {
+        process.env.JWT_SECRET = original;
+      }
+    });
+
+    it('validateJwtSecret rejects values containing "secret"', () => {
+      const original = process.env.JWT_SECRET;
+      try {
+        process.env.JWT_SECRET = 'my_super_secret_production_key_123456789!#AbCdEf';
+        expect(() => validateJwtSecret()).toThrow(/insecure placeholder/);
+      } finally {
+        process.env.JWT_SECRET = original;
+      }
+    });
+
+    it('validateJwtSecret rejects values containing "example"', () => {
+      const original = process.env.JWT_SECRET;
+      try {
+        process.env.JWT_SECRET = 'example_production_key_123456789!#AbCdEfGhIjKlMn';
+        expect(() => validateJwtSecret()).toThrow(/insecure placeholder/);
+      } finally {
+        process.env.JWT_SECRET = original;
+      }
+    });
+
+    it('validateJwtSecret rejects the .env.example literal CHANGE_ME_run_openssl_rand_base64_48', () => {
+      const original = process.env.JWT_SECRET;
+      try {
+        process.env.JWT_SECRET = 'CHANGE_ME_run_openssl_rand_base64_48';
+        expect(() => validateJwtSecret()).toThrow(/insecure placeholder/);
+      } finally {
+        process.env.JWT_SECRET = original;
+      }
+    });
+
+    it('validateJwtSecret rejects secrets with fewer than 12 distinct characters', () => {
+      const original = process.env.JWT_SECRET;
+      try {
+        // 35 characters, but only 5 distinct characters: 'A', 'B', 'C', '1', '!'
+        process.env.JWT_SECRET = 'ABC1!ABC1!ABC1!ABC1!ABC1!ABC1!ABC1!';
+        expect(() => validateJwtSecret()).toThrow(/low entropy/);
+      } finally {
+        process.env.JWT_SECRET = original;
+      }
+    });
+
+    it('validateJwtSecret rejects secrets using only a single character class', () => {
+      const original = process.env.JWT_SECRET;
+      try {
+        // 32 chars, 26 distinct, but ALL lowercase letters
+        process.env.JWT_SECRET = 'abcdefghijklmnopqrstuvwxyzabcdef';
+        expect(() => validateJwtSecret()).toThrow(/single character class/);
+      } finally {
+        process.env.JWT_SECRET = original;
+      }
+    });
+
+    it('validateJwtSecret accepts high-entropy secret with 12+ distinct chars and multiple classes', () => {
+      const original = process.env.JWT_SECRET;
+      try {
+        process.env.JWT_SECRET = 'K9#vL2$pQ8*mZ5!wX7&jB4@tY1^sC6~hD3';
+        expect(() => validateJwtSecret()).not.toThrow();
+        expect(validateJwtSecret()).toBe('K9#vL2$pQ8*mZ5!wX7&jB4@tY1^sC6~hD3');
+      } finally {
+        process.env.JWT_SECRET = original;
+      }
+    });
   });
 
   // 3. GET /api/auth/me without a token returns 401

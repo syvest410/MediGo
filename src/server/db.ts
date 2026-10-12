@@ -459,7 +459,7 @@ class DatabaseService {
     const salt = await bcrypt.genSalt(12);
     const passwordHash = await bcrypt.hash(payload.password, salt);
 
-    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
+    const randomSuffix = `${Date.now().toString().slice(-4)}${Math.floor(1000 + Math.random() * 9000)}`;
     const rolePrefix =
       payload.role === 'ADMIN'
         ? 'USR-ADM'

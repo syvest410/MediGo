@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useAccessibleModal } from '../../lib/useAccessibleModal';
 import { Order, TRANSPORT_TEMP_RANGES, PreTripCheck, getTransportTempRange } from '../../types';
 import {
   ShieldCheck,
@@ -218,11 +219,13 @@ export const PreTripChecklistModal: React.FC<PreTripChecklistModalProps> = ({
     });
   };
 
+  const { dialogRef } = useAccessibleModal({ isOpen, onClose });
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl text-slate-100 my-auto flex flex-col max-h-[95vh]">
+    <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="pretrip-modal-title">
+      <div ref={dialogRef} tabIndex={-1} className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl text-slate-100 my-auto flex flex-col max-h-[95vh]">
         
         {/* Header */}
         <div className="bg-slate-800/90 border-b border-slate-700 p-4 flex items-center justify-between shrink-0">
@@ -232,7 +235,7 @@ export const PreTripChecklistModal: React.FC<PreTripChecklistModalProps> = ({
             </div>
             <div>
               <div className="flex items-center space-x-2">
-                <h3 className="font-bold text-base text-white">{isDe ? 'Vor-Fahrt P650 Sicherheitsprüfung' : 'Pre-Trip P650 Inspection'}</h3>
+                <h3 id="pretrip-modal-title" className="font-bold text-base text-white">{isDe ? 'Vor-Fahrt P650 Sicherheitsprüfung' : 'Pre-Trip P650 Inspection'}</h3>
                 <span className="bg-blue-950 text-cyan-300 border border-blue-800 text-[10px] font-mono px-1.5 py-0.5 rounded font-bold">
                   {isDe ? 'STUFE 2 / 5' : 'STAGE 2 / 5'}
                 </span>
@@ -242,7 +245,8 @@ export const PreTripChecklistModal: React.FC<PreTripChecklistModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors"
+            aria-label={isDe ? 'Schließen' : 'Close'}
+            className="text-slate-400 hover:text-white p-2 rounded-lg hover:bg-slate-800 transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           >
             <X className="w-5 h-5" />
           </button>

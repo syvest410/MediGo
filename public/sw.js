@@ -1,80 +1,38 @@
-// MediGo UN 3373 Service Worker - PWA Offline Caching & Clinical Resilience
-const CACHE_NAME = 'medigo-cache-v3';
-const OFFLINE_URLS = [
-  '/',
-  '/index.html',
-  '/manifest.json'
-];
+// MediGo UN 3373 Service Worker Kill-Switch
+// Self-destructing service worker: Purges all caches, unregisters itself, and reloads active clients.
+// Does NOT intercept any fetch requests.
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(OFFLINE_URLS).catch((err) => {
-        console.warn('[SW] Pre-caching warning:', err);
-      });
-    })
-  );
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
-        cacheNames.map((name) => {
-          if (name !== CACHE_NAME) {
-            return caches.delete(name);
-          }
+    (async () => {
+      // 1. Delete all existing caches
+      const cacheNames = await caches.keys();
+      await Promise.all(
+        cacheNames.map((cacheName) => {
+          console.log('[SW Kill-Switch] Purging cache:', cacheName);
+          return caches.delete(cacheName);
         })
       );
-    })
-  );
-  self.clients.claim();
-});
 
-self.addEventListener('fetch', (event) => {
-  // Only handle GET requests, never cache API mutations
-  if (event.request.method !== 'GET') {
-    return;
-  }
-
-  const url = new URL(event.request.url);
-
-  // Do not cache API requests with service worker
-  if (url.pathname.startsWith('/api/')) {
-    return;
-  }
-
-  event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      if (cachedResponse) {
-        // Return cached, but refresh in background if online
-        fetch(event.request)
-          .then((networkResponse) => {
-            if (networkResponse && networkResponse.status === 200) {
-              caches.open(CACHE_NAME).then((cache) => cache.put(event.request, networkResponse));
-            }
-          })
-          .catch(() => {});
-        return cachedResponse;
+      // 2. Unregister self from ServiceWorkerRegistration
+      if (self.registration) {
+        await self.registration.unregister();
+        console.log('[SW Kill-Switch] Service worker successfully unregistered.');
       }
 
-      return fetch(event.request)
-        .then((networkResponse) => {
-          if (!networkResponse || networkResponse.status !== 200 || networkResponse.type !== 'basic') {
-            return networkResponse;
-          }
-          const responseToCache = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseToCache);
-          });
-          return networkResponse;
-        })
-        .catch(() => {
-          if (event.request.destination === 'document') {
-            return caches.match('/index.html');
-          }
-        });
-    })
+      // 3. Reload open clients to ensure a clean, worker-free state
+      const clients = await self.clients.matchAll({ type: 'window' });
+      for (const client of clients) {
+        if ('navigate' in client && client.url) {
+          client.navigate(client.url);
+        }
+      }
+    })()
   );
 });
+
+// Explicitly NO fetch event listener: Never intercepts network requests or caches responses.

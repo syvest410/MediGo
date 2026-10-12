@@ -5,6 +5,7 @@ import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { User, Role, LoginAttemptRecord } from '../types';
 import { dbService } from './db';
+import { isAllowedOrigin } from './origins';
 
 dotenv.config();
 
@@ -17,8 +18,7 @@ export const DUMMY_HASH = bcrypt.hashSync('Dummy_Anti_Timing_Enumeration_Salt_20
 
 export function validateJwtSecret(): string {
   const secret = process.env.JWT_SECRET;
-  if (!secret || secret.trim().length < 32) {
-    const errorMsg = '[FATAL SECURITY ERROR] JWT_SECRET environment variable is missing or shorter than 32 characters.';
+  const fail = (errorMsg: string): never => {
     console.error(errorMsg);
     // In serverless mode (VERCEL set), throw error so handler returns JSON 500
     // In production standalone mode, refuse to load and exit immediately
@@ -26,8 +26,42 @@ export function validateJwtSecret(): string {
       process.exit(1);
     }
     throw new Error(errorMsg);
+  };
+
+  if (!secret || secret.trim().length < 32) {
+    fail('[FATAL SECURITY ERROR] JWT_SECRET environment variable is missing or shorter than 32 characters.');
   }
-  return secret;
+
+  const trimmed = secret.trim();
+  const lower = trimmed.toLowerCase();
+  const stripped = lower.replace(/[^a-z0-9]/g, '');
+
+  // 1. Forbidden placeholder substrings
+  const forbiddenSubstrings = ['replace_with', 'replacewith', 'changeme', 'change_me', 'secret', 'example'];
+  for (const sub of forbiddenSubstrings) {
+    if (lower.includes(sub) || stripped.includes(sub.replace(/_/g, ''))) {
+      fail(`[FATAL SECURITY ERROR] JWT_SECRET contains insecure placeholder "${sub}". Use a cryptographically random secret.`);
+    }
+  }
+
+  // 2. Minimum distinct character entropy
+  const uniqueChars = new Set(trimmed.split('')).size;
+  if (uniqueChars < 12) {
+    fail(`[FATAL SECURITY ERROR] JWT_SECRET has low entropy: only ${uniqueChars} distinct characters found (minimum 12 required).`);
+  }
+
+  // 3. Reject if all characters belong to the same character class
+  let classCount = 0;
+  if (/[a-z]/.test(trimmed)) classCount++;
+  if (/[A-Z]/.test(trimmed)) classCount++;
+  if (/[0-9]/.test(trimmed)) classCount++;
+  if (/[^a-zA-Z0-9]/.test(trimmed)) classCount++;
+
+  if (classCount < 2) {
+    fail('[FATAL SECURITY ERROR] JWT_SECRET must not use a single character class. Mix uppercase, lowercase, numbers, or symbols.');
+  }
+
+  return trimmed;
 }
 
 // In standard standalone runtime, enforce immediate startup validation.
@@ -138,72 +172,50 @@ export function getRefreshCookieOptions() {
 }
 
 /**
- * CSRF origin validation: refresh, logout, and logout-all reject requests
- * whose Origin (or Referer if no Origin) does not match APP_URL, with 403.
+ * CSRF origin validation: refresh, logout, logout-all, and change-password reject requests
+ * whose Origin or Referer does not match the strict allowlist, returning 403.
+ * In production: requests with missing Origin AND missing Referer are rejected with 403.
  */
 export function validateCsrfOrigin(req: Request, res: Response, next: NextFunction) {
   const originHeader = req.headers.origin;
   const refererHeader = req.headers.referer;
+  const isProd = process.env.NODE_ENV === 'production';
 
-  let requestOrigin: string | null = null;
-  if (originHeader) {
-    requestOrigin = originHeader.trim().toLowerCase();
-  } else if (refererHeader) {
-    try {
-      requestOrigin = new URL(refererHeader).origin.toLowerCase();
-    } catch {
-      requestOrigin = null;
-    }
-  }
-
-  const appUrl = process.env.APP_URL;
-  const validOrigins = new Set<string>();
-  if (appUrl) {
-    try {
-      validOrigins.add(new URL(appUrl).origin.toLowerCase());
-    } catch {
-      validOrigins.add(appUrl.toLowerCase().trim());
-    }
-  }
-
-  if (process.env.NODE_ENV !== 'production') {
-    validOrigins.add('http://localhost:3000');
-    validOrigins.add('http://localhost:5173');
-    validOrigins.add('http://127.0.0.1:3000');
-    validOrigins.add('http://127.0.0.1:5173');
-  }
-
-  const allowedOriginsEnv = process.env.ALLOWED_ORIGINS;
-  if (allowedOriginsEnv) {
-    allowedOriginsEnv.split(',').forEach(o => {
-      try {
-        validOrigins.add(new URL(o).origin.toLowerCase());
-      } catch {
-        const trimmed = o.trim().toLowerCase();
-        if (trimmed) validOrigins.add(trimmed);
-      }
+  // In production, a missing Origin AND missing Referer must be rejected with 403
+  if (isProd && !originHeader && !refererHeader) {
+    return res.status(403).json({
+      code: 'CSRF_ORIGIN_DENIED',
+      message: 'Forbidden: Missing Origin and Referer in production.',
     });
   }
 
-  // Include VERCEL_URL if set by deployment platform (specific to this deployment, not arbitrary vercel apps)
-  if (process.env.VERCEL_URL) {
-    validOrigins.add(`https://${process.env.VERCEL_URL.toLowerCase().trim()}`);
-  }
-  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
-    validOrigins.add(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.toLowerCase().trim()}`);
-  }
-  validOrigins.add('https://aistudio.google.com');
-
-  if (requestOrigin) {
-    const isAllowed =
-      validOrigins.has(requestOrigin) ||
-      (requestOrigin.endsWith('.run.app') && (requestOrigin.includes('ais-dev-') || requestOrigin.includes('ais-pre-')));
-    if (!isAllowed) {
+  // If Origin header is present
+  if (originHeader) {
+    if (!isAllowedOrigin(originHeader)) {
       return res.status(403).json({
         code: 'CSRF_ORIGIN_DENIED',
         message: 'Forbidden: Request origin does not match allowed application domain.',
       });
     }
+    return next();
+  }
+
+  // If Referer header is present (and no Origin header)
+  if (refererHeader) {
+    let refererOrigin: string | null = null;
+    try {
+      refererOrigin = new URL(refererHeader).origin.toLowerCase();
+    } catch {
+      refererOrigin = null;
+    }
+
+    if (!refererOrigin || !isAllowedOrigin(refererOrigin)) {
+      return res.status(403).json({
+        code: 'CSRF_ORIGIN_DENIED',
+        message: 'Forbidden: Request referer does not match allowed application domain.',
+      });
+    }
+    return next();
   }
 
   next();

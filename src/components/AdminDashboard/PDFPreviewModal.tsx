@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useAccessibleModal } from '../../lib/useAccessibleModal';
 import { Order } from '../../types';
 import { getChainOfCustodyPDFDataUri, generateChainOfCustodyPDF } from '../../lib/pdfGenerator';
 import {
@@ -41,6 +42,8 @@ export const PDFPreviewModal: React.FC<PDFPreviewModalProps> = ({ isOpen, onClos
     }
   }, [isOpen, order]);
 
+  const { dialogRef } = useAccessibleModal({ isOpen, onClose });
+
   if (!isOpen || !order) return null;
 
   const handleDownload = () => {
@@ -49,11 +52,16 @@ export const PDFPreviewModal: React.FC<PDFPreviewModalProps> = ({ isOpen, onClos
 
   const handleOpenNewTab = () => {
     if (!pdfDataUri) return;
-    const win = window.open();
-    if (win) {
-      win.document.write(
-        `<iframe src="${pdfDataUri}" frameborder="0" style="border:0; top:0px; left:0px; bottom:0px; right:0px; width:100%; height:100%;" allowfullscreen></iframe>`
-      );
+    try {
+      const a = document.createElement('a');
+      a.href = pdfDataUri;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch {
+      handleDownload();
     }
   };
 
@@ -62,8 +70,8 @@ export const PDFPreviewModal: React.FC<PDFPreviewModalProps> = ({ isOpen, onClos
   const preTrip = order.preTripCheck;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-hidden">
-      <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-5xl h-[94vh] overflow-hidden shadow-2xl flex flex-col text-slate-100 animate-fade-in">
+    <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-hidden" role="dialog" aria-modal="true" aria-labelledby="pdf-modal-title">
+      <div ref={dialogRef} tabIndex={-1} className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-5xl h-[94vh] overflow-hidden shadow-2xl flex flex-col text-slate-100 animate-fade-in">
         
         {/* Header */}
         <div className="bg-slate-800/95 border-b border-slate-700 px-4 py-3 flex items-center justify-between shrink-0">
@@ -73,7 +81,7 @@ export const PDFPreviewModal: React.FC<PDFPreviewModalProps> = ({ isOpen, onClos
             </div>
             <div>
               <div className="flex items-center space-x-2">
-                <h3 className="font-bold text-sm sm:text-base text-white">
+                <h3 id="pdf-modal-title" className="font-bold text-sm sm:text-base text-white">
                   {isDe ? 'Amtliches UN 3373 Zertifikat & Digitale Signaturen' : 'Official UN 3373 Certificate & Visual Signatures'}
                 </h3>
                 <span className="bg-emerald-950 text-emerald-300 border border-emerald-800 text-[10px] font-mono px-2 py-0.5 rounded font-bold">
@@ -89,7 +97,7 @@ export const PDFPreviewModal: React.FC<PDFPreviewModalProps> = ({ isOpen, onClos
           <div className="flex items-center space-x-2">
             <button
               onClick={handleDownload}
-              className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-xl font-bold text-xs flex items-center space-x-1.5 shadow-md shadow-emerald-950 transition-all active:scale-95"
+              className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-2 rounded-xl font-bold text-xs flex items-center space-x-1.5 shadow-md shadow-emerald-950 transition-all active:scale-95 min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
               title={isDe ? 'PDF auf Gerät herunterladen' : 'Download PDF to device'}
             >
               <Download className="w-3.5 h-3.5" />
@@ -98,7 +106,7 @@ export const PDFPreviewModal: React.FC<PDFPreviewModalProps> = ({ isOpen, onClos
 
             <button
               onClick={handleOpenNewTab}
-              className="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-1.5 rounded-xl font-semibold text-xs flex items-center space-x-1.5 transition-all"
+              className="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-2 rounded-xl font-semibold text-xs flex items-center space-x-1.5 transition-all min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               title={isDe ? 'Vollbild in neuem Tab öffnen' : 'Open full page PDF in browser'}
             >
               <ExternalLink className="w-3.5 h-3.5 text-cyan-400" />
@@ -107,7 +115,8 @@ export const PDFPreviewModal: React.FC<PDFPreviewModalProps> = ({ isOpen, onClos
 
             <button
               onClick={onClose}
-              className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              aria-label={isDe ? 'Schließen' : 'Close'}
+              className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
             >
               <X className="w-5 h-5" />
             </button>

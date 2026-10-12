@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useAccessibleModal } from '../../lib/useAccessibleModal';
 import { User, Role, Organization } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -294,11 +295,13 @@ Login URL: ${window.location.origin}`;
     setTimeout(() => setCopied(false), 3000);
   };
 
+  const { dialogRef } = useAccessibleModal({ isOpen, onClose });
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-4xl overflow-hidden shadow-2xl text-slate-100 flex flex-col max-h-[92vh] my-auto">
+    <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="user-mgmt-title">
+      <div ref={dialogRef} tabIndex={-1} className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-4xl overflow-hidden shadow-2xl text-slate-100 flex flex-col max-h-[92vh] my-auto">
         {/* Header */}
         <div className="bg-slate-800/90 border-b border-slate-700 p-4 flex items-center justify-between shrink-0">
           <div className="flex items-center space-x-3">
@@ -307,7 +310,7 @@ Login URL: ${window.location.origin}`;
             </div>
             <div>
               <div className="flex items-center space-x-2">
-                <h3 className="font-bold text-base text-white">
+                <h3 id="user-mgmt-title" className="font-bold text-base text-white">
                   {isDe ? 'Personal- & Mandantenverwaltung' : 'Personnel & Facility Administration'}
                 </h3>
                 <span className="bg-amber-950 text-amber-400 border border-amber-800 text-[10px] font-mono px-2 py-0.5 rounded font-bold">
@@ -323,7 +326,8 @@ Login URL: ${window.location.origin}`;
           </div>
           <button
             onClick={onClose}
-            className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors"
+            aria-label={isDe ? 'Schließen' : 'Close'}
+            className="text-slate-400 hover:text-white p-2 rounded-lg hover:bg-slate-800 transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
           >
             <X className="w-5 h-5" />
           </button>
@@ -754,7 +758,7 @@ Login URL: ${window.location.origin}`;
                       type="text"
                       value={organization}
                       onChange={(e) => setOrganization(e.target.value)}
-                      placeholder="e.g. Universitätsklinikum Frankfurt or Synlab"
+                      placeholder="e.g. Musterklinikum Frankfurt or Musterlabor"
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-500"
                     />
                   </div>

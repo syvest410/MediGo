@@ -1,4 +1,5 @@
 import React from 'react';
+import { useAccessibleModal } from '../lib/useAccessibleModal';
 import { Thermometer, ShieldAlert, Cpu, Bell, Flame, X } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -16,11 +17,13 @@ export const TemperatureSensorGuideModal: React.FC<TemperatureSensorGuideModalPr
   const { language } = useLanguage();
   const isDe = language === 'de';
 
+  const { dialogRef } = useAccessibleModal({ isOpen, onClose });
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl text-slate-100 my-auto space-y-0">
+    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="temp-sensor-title">
+      <div ref={dialogRef} className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl text-slate-100 my-auto space-y-0" tabIndex={-1}>
         
         {/* Header */}
         <div className="bg-slate-800/90 border-b border-slate-700 p-4 flex items-center justify-between">
@@ -29,7 +32,7 @@ export const TemperatureSensorGuideModal: React.FC<TemperatureSensorGuideModalPr
               <Thermometer className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="font-bold text-base text-white">
+              <h3 id="temp-sensor-title" className="font-bold text-base text-white">
                 {isDe ? 'Funktionsweise der IoT-Temperatursensoren & Schwellenwert-Alarme' : 'How IoT Temperature Sensors & Breach Alerts Work'}
               </h3>
               <p className="text-xs text-slate-400">
@@ -38,7 +41,7 @@ export const TemperatureSensorGuideModal: React.FC<TemperatureSensorGuideModalPr
             </div>
           </div>
 
-          <button onClick={onClose} className="text-slate-400 hover:text-white p-1 rounded-lg">
+          <button onClick={onClose} aria-label={isDe ? 'Schließen' : 'Close'} className="text-slate-400 hover:text-white p-2 rounded-lg min-w-[44px] min-h-[44px] flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500">
             <X className="w-5 h-5" />
           </button>
         </div>

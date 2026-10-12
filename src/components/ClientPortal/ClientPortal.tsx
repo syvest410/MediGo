@@ -244,7 +244,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ orders, onCreateOrde
             <div className="space-y-1 md:col-span-2">
               <label className="text-slate-300 font-medium flex items-center justify-between">
                 <span>{t('clinic.specimen_type')}</span>
-                <span className="text-[11px] text-emerald-400 font-normal">GDP & UN 3373 P650 Zertifiziert</span>
+                <span className="text-xs text-emerald-400 font-normal">Transport nach ADR / UN 3373 (P650)</span>
               </label>
               
               {/* Service Category Quick Selection Badges */}
@@ -321,7 +321,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ orders, onCreateOrde
                 onChange={(e) => setSampleCategory(e.target.value)}
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-emerald-500 font-semibold"
               >
-                <option value="Stammzellen / Apheresen (Stem Cells)">{isDe ? 'Stammzellen / Apheresen (Zellprodukte - GDP zertifiziert)' : 'Stammzellen / Apheresen (Stem Cells & Cell Products - GDP Certified)'}</option>
+                <option value="Stammzellen / Apheresen (Stem Cells)">{isDe ? 'Stammzellen / Apheresen (Zellprodukte - Temperaturgeführt)' : 'Stammzellen / Apheresen (Stem Cells & Cell Products - Temperature-Controlled)'}</option>
                 <option value="Apotheken-Eilfahrt (Urgent Pharmacy)">{isDe ? 'Apotheken-Eilfahrt (Eil-Medikamente, Zytostatika & Kühlware)' : 'Apotheken-Eilfahrt (Urgent Pharmacy / Emergency Medication)'}</option>
                 <option value="UN 3373 Cat B Human Blood & Tissue">{isDe ? 'UN 3373 Kategorie B (Blutproben, Gewebe & Serum)' : 'UN 3373 Category B (Human Blood, Tissue & Biostoff)'}</option>
                 <option value="Biostoff UN 3373 Kleinstmengen">{isDe ? 'Biostoff UN 3373 Kleinstmengen (Kosteneffiziente Direktfahrt)' : 'Biostoff UN 3373 Kleinstmengen (Small Volume Express Courier)'}</option>
@@ -614,7 +614,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ orders, onCreateOrde
               </div>
 
               <div className="pt-3 border-t border-slate-800 font-mono text-xs">
-                <span className="text-slate-400 text-[10px] block">{isDe ? 'Garantierter Monats-Cashflow' : 'Guaranteed Cashflow'}</span>
+                <span className="text-slate-400 text-xs block">{isDe ? 'Kalkulierter Monatsaufwand' : 'Estimated Monthly Cost'}</span>
                 <span className="text-emerald-400 font-bold text-base">€850.00 / mo</span>
               </div>
             </div>

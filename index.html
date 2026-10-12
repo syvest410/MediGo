@@ -2,7 +2,7 @@
 <html lang="de">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>MediGo - Hessen Medical Courier & Specimen Logistics</title>
     <meta name="description" content="Medical logistics and specimen tracking system tailored for Hesse (Hessen), Germany, matching MediGo red & white state colors, UN 3373 Category B compliance, real-time driver state machine, and clinic booking portal." />
     <meta property="og:title" content="MediGo - Hessen Medical Courier & Specimen Logistics" />
@@ -13,6 +13,13 @@
     <link rel="manifest" href="/manifest.json" />
   </head>
   <body>
+    <noscript>
+      <div style="padding: 2rem; font-family: system-ui, -apple-system, sans-serif; text-align: center; background-color: #020617; color: #f87171; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;">
+        <h1 style="font-size: 1.25rem; font-weight: bold; margin-bottom: 0.5rem; color: #ffffff;">JavaScript erforderlich / JavaScript Required</h1>
+        <p style="font-size: 0.875rem; color: #94a3b8; max-width: 480px; margin: 0 auto 0.5rem;">Die MediGo Hessen Logistik-Webanwendung erfordert aktiviertes JavaScript für die Ausführung.</p>
+        <p style="font-size: 0.875rem; color: #94a3b8; max-width: 480px; margin: 0 auto;">Please enable JavaScript in your browser to run the MediGo logistics platform.</p>
+      </div>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

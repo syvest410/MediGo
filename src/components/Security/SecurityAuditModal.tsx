@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useAccessibleModal } from '../../lib/useAccessibleModal';
 import { 
   ShieldCheck, 
   Lock, 
@@ -132,9 +133,11 @@ export const SecurityAuditModal: React.FC<SecurityAuditModalProps> = ({
     },
   ];
 
+  const { dialogRef } = useAccessibleModal({ isOpen, onClose });
+
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className={`border rounded-2xl w-full max-w-4xl overflow-hidden shadow-2xl my-auto transition-colors ${
+    <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="security-audit-title">
+      <div ref={dialogRef} tabIndex={-1} className={`border rounded-2xl w-full max-w-4xl overflow-hidden shadow-2xl my-auto transition-colors ${
         isNightShift ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-300 text-slate-900'
       }`}>
         
@@ -147,7 +150,7 @@ export const SecurityAuditModal: React.FC<SecurityAuditModalProps> = ({
               <ShieldCheck className="w-6 h-6" />
             </div>
             <div>
-              <h3 className={`font-extrabold text-base flex items-center space-x-2 ${isNightShift ? 'text-white' : 'text-slate-900'}`}>
+              <h3 id="security-audit-title" className={`font-extrabold text-base flex items-center space-x-2 ${isNightShift ? 'text-white' : 'text-slate-900'}`}>
                 <span>{isDe ? 'MediGo Sicherheits- & Rollenberechtigungs-Matrix' : 'MediGo Security & Role Access Control Matrix'}</span>
                 <span className="bg-emerald-950 text-emerald-300 border border-emerald-700 text-[10px] px-2 py-0.5 rounded font-mono uppercase">
                   {isDe ? 'Verifiziert Aktiv' : 'Verified Active'}
@@ -163,7 +166,8 @@ export const SecurityAuditModal: React.FC<SecurityAuditModalProps> = ({
 
           <button 
             onClick={onClose} 
-            className={`p-1.5 rounded-lg border transition-all ${
+            aria-label={isDe ? 'Schließen' : 'Close'}
+            className={`p-2 rounded-lg border transition-all min-w-[44px] min-h-[44px] flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
               isNightShift ? 'text-slate-400 hover:text-white border-slate-700 hover:bg-slate-800' : 'text-slate-600 hover:text-slate-900 border-slate-300 hover:bg-slate-200'
             }`}
           >

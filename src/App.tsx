@@ -28,6 +28,11 @@ import { UnauthorizedShield } from './components/Security/UnauthorizedShield';
 import { SecurityAuditModal } from './components/Security/SecurityAuditModal';
 import { UserManagementModal } from './components/AdminDashboard/UserManagementModal';
 import { ForcePasswordChangeModal } from './components/Auth/ForcePasswordChangeModal';
+import { LoginForm } from './components/Auth/LoginForm';
+import { ImpressumView } from './components/Legal/ImpressumView';
+import { DatenschutzView } from './components/Legal/DatenschutzView';
+import { LegalFooter } from './components/Legal/LegalFooter';
+import { NotFoundView } from './components/NotFoundView';
 import { useAuth } from './context/AuthContext';
 import { useLanguage } from './context/LanguageContext';
 
@@ -37,6 +42,16 @@ import { offlineQueue } from './lib/offlineQueue';
 import { apiFetch, parseJsonSafe } from './lib/apiFetch';
 import { tempSimulator } from './lib/temperatureSimulator';
 import { emailForwardingStore } from './lib/emailForwardingStore';
+
+// Skip to Content accessible link
+const SkipToContent: React.FC<{ isDe: boolean }> = ({ isDe }) => (
+  <a
+    href="#main-content"
+    className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[9999] focus:px-4 focus:py-2.5 focus:bg-red-600 focus:text-white focus:rounded-xl focus:shadow-2xl focus:outline-none focus:ring-2 focus:ring-white text-xs font-bold transition-all"
+  >
+    {isDe ? 'Zum Inhalt springen' : 'Skip to content'}
+  </a>
+);
 
 export default function App() {
   const { language, t } = useLanguage();
@@ -59,6 +74,32 @@ export default function App() {
   const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(false);
   const [isUserManagementOpen, setIsUserManagementOpen] = useState<boolean>(false);
   const [isSecurityModalOpen, setIsSecurityModalOpen] = useState<boolean>(false);
+
+  // Path-based SPA routing for public views (/impressum, /datenschutz, /tracking, /login)
+  const [currentPath, setCurrentPath] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      return window.location.pathname || '/';
+    }
+    return '/';
+  });
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setCurrentPath(window.location.pathname || '/');
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const navigateTo = (path: string) => {
+    if (typeof window !== 'undefined') {
+      window.history.pushState(null, '', path);
+    }
+    setCurrentPath(path);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
 
   // Sync auth state from AuthContext
   useEffect(() => {
@@ -137,8 +178,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    fetchOrders();
-  }, [fetchOrders]);
+    if (currentUser) {
+      fetchOrders();
+    }
+  }, [currentUser, fetchOrders]);
 
   // Handle State Machine Transition
   const handleTransitionOrder = async (
@@ -272,9 +315,66 @@ export default function App() {
     tempSimulator.triggerManualTempSpike(order, spikeTemp);
   };
 
+  // Public legal & functional route dispatch (reachable without login)
+  if (currentPath === '/impressum') {
+    return (
+      <div className="flex flex-col min-h-screen">
+        <SkipToContent isDe={isDe} />
+        <ImpressumView onBack={() => navigateTo('/')} isNightShift={isNightShift} />
+        <LegalFooter onNavigate={navigateTo} isNightShift={isNightShift} />
+      </div>
+    );
+  }
+
+  if (currentPath === '/datenschutz') {
+    return (
+      <div className="flex flex-col min-h-screen">
+        <SkipToContent isDe={isDe} />
+        <DatenschutzView onBack={() => navigateTo('/')} isNightShift={isNightShift} />
+        <LegalFooter onNavigate={navigateTo} isNightShift={isNightShift} />
+      </div>
+    );
+  }
+
+  if (currentPath === '/tracking' || currentPath === '/track') {
+    return (
+      <div className="flex flex-col min-h-screen">
+        <SkipToContent isDe={isDe} />
+        <PatientTrackingView
+          onNavigate={navigateTo}
+          isNightShift={isNightShift}
+          onBack={() => navigateTo('/')}
+        />
+      </div>
+    );
+  }
+
+  if (currentPath === '/login') {
+    return (
+      <div className="flex flex-col min-h-screen">
+        <SkipToContent isDe={isDe} />
+        <LoginForm
+          onNavigate={navigateTo}
+          onBack={() => navigateTo('/')}
+          isNightShift={isNightShift}
+        />
+      </div>
+    );
+  }
+
   if (!isAuthenticated || !currentUser) {
+    if (currentPath !== '/') {
+      return (
+        <div className="flex flex-col min-h-screen">
+          <SkipToContent isDe={isDe} />
+          <NotFoundView onNavigate={navigateTo} isNightShift={isNightShift} />
+        </div>
+      );
+    }
+
     return (
       <>
+        <SkipToContent isDe={isDe} />
         <HomePageLanding
           onLogin={(user, initialViewMode) => {
             if (initialViewMode) setViewMode(initialViewMode);
@@ -282,6 +382,7 @@ export default function App() {
           onOpenMobileInstall={() => setIsMobileInstallOpen(true)}
           isNightShift={isNightShift}
           onToggleNightShift={handleToggleNightShift}
+          onNavigate={navigateTo}
         />
         <MobileInstallGuideModal
           isOpen={isMobileInstallOpen}
@@ -300,6 +401,7 @@ export default function App() {
     <div className={`min-h-screen flex flex-col font-sans transition-colors duration-500 ${
       isNightShift ? 'bg-slate-950 text-slate-100' : 'bg-slate-100 text-slate-900'
     }`}>
+      <SkipToContent isDe={isDe} />
       
       {/* Top Navigation & Status Bar */}
       <Header
@@ -337,7 +439,7 @@ export default function App() {
       />
 
       {/* Main Body Layout */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6 space-y-6">
+      <main id="main-content" tabIndex={-1} className="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6 space-y-6 focus:outline-none">
         
         {/* ROLE GUARD: CLIENT CLINIC ACCESS RESTRICTION */}
         {currentUser?.role === 'CLIENT_CLINIC' && (viewMode === 'DISPATCH_DASHBOARD' || viewMode === 'DRIVER_MOBILE' || viewMode === 'LEGAL_COMPLIANCE' || viewMode === 'PRISMA_SCHEMA') && (
@@ -600,13 +702,8 @@ export default function App() {
 
       </main>
 
-      {/* Footer */}
-      <footer className="bg-slate-900 border-t border-slate-800 py-4 px-6 text-center text-xs text-slate-500">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span>{isDe ? 'MediGo Hessen • UN 3373 Biostoff-Beförderungssystem Kategorie B' : 'MediGo Hessen • UN 3373 Biological Substance Category B Medical Courier System'}</span>
-          <span>{isDe ? 'Konformität: ADR Verpackungsanweisung P650 & Transfusionsgesetz (§ 15 TFG)' : 'Compliance: ADR Packaging Instruction P650 & Transfusionsgesetz (Germany)'}</span>
-        </div>
-      </footer>
+      {/* Legal Footer */}
+      <LegalFooter onNavigate={navigateTo} isNightShift={isNightShift} />
 
       {/* Sensor Guide Modal */}
       <TemperatureSensorGuideModal

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useAccessibleModal } from '../../lib/useAccessibleModal';
 import { Order } from '../../types';
 import { generateQRCodeDataURL, printOrderQRSticker, buildOrderQRPayloadString } from '../../lib/qrCodeGenerator';
 import { QrCode, Download, Printer, Copy, Check, X } from 'lucide-react';
@@ -57,6 +58,8 @@ export const OrderQRCodeModal: React.FC<OrderQRCodeModalProps> = ({
       });
   }, [isOpen, order, activeTab, selectedBarcode]);
 
+  const { dialogRef } = useAccessibleModal({ isOpen, onClose });
+
   if (!isOpen || !order) return null;
 
   const handleCopyPayload = () => {
@@ -84,8 +87,8 @@ export const OrderQRCodeModal: React.FC<OrderQRCodeModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl text-slate-100 my-auto space-y-0">
+    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title">
+      <div ref={dialogRef} tabIndex={-1} className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl text-slate-100 my-auto space-y-0">
         
         {/* Header */}
         <div className="bg-slate-800/90 border-b border-slate-700 p-4 flex items-center justify-between">
@@ -94,14 +97,18 @@ export const OrderQRCodeModal: React.FC<OrderQRCodeModalProps> = ({
               <QrCode className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-bold text-base text-white">
+              <h3 id="qr-modal-title" className="font-bold text-base text-white">
                 {isDe ? 'Medizinischer Auftrag QR-Generator' : 'Medical Order QR Generator'}
               </h3>
               <p className="text-xs text-slate-400 font-mono">{order.trackingNumber}</p>
             </div>
           </div>
 
-          <button onClick={onClose} className="text-slate-400 hover:text-white p-1 rounded-lg">
+          <button 
+            onClick={onClose} 
+            aria-label={isDe ? 'Schließen' : 'Close'} 
+            className="text-slate-400 hover:text-white p-2 rounded-lg min-w-[44px] min-h-[44px] flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
             <X className="w-5 h-5" />
           </button>
         </div>

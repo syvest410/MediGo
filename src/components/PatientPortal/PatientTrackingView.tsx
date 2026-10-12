@@ -13,12 +13,24 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { apiFetch, parseJsonSafe } from '../../lib/apiFetch';
+import { LegalFooter } from '../Legal/LegalFooter';
+import { ArrowLeft } from 'lucide-react';
 
-export const PatientTrackingView: React.FC = () => {
+interface PatientTrackingViewProps {
+  onNavigate?: (path: string) => void;
+  isNightShift?: boolean;
+  onBack?: () => void;
+}
+
+export const PatientTrackingView: React.FC<PatientTrackingViewProps> = ({
+  onNavigate = () => {},
+  isNightShift = true,
+  onBack,
+}) => {
   const { language } = useLanguage();
   const isDe = language === 'de';
 
-  const [trackingInput, setTrackingInput] = useState('DE-UN3373-2026-8821');
+  const [trackingInput, setTrackingInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [trackingData, setTrackingData] = useState<any | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
@@ -98,63 +110,75 @@ export const PatientTrackingView: React.FC = () => {
   };
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6 py-4">
-      {/* Header Banner */}
-      <div className="bg-gradient-to-r from-red-950/60 via-slate-900 to-slate-900 border border-red-900/40 rounded-3xl p-6 sm:p-8 text-center space-y-3 relative overflow-hidden shadow-2xl">
-        <div className="inline-flex p-3 bg-red-600/20 text-red-400 border border-red-500/30 rounded-2xl shadow-inner">
-          <ShieldCheck className="w-9 h-9" />
-        </div>
-        <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-          {isDe ? 'MediGo Patienten- & Probenverfolgung' : 'MediGo Patient & Specimen Tracking'}
-        </h1>
-        <p className="text-xs sm:text-sm text-slate-300 max-w-xl mx-auto leading-relaxed">
-          {isDe
-            ? 'Transparente Sendungsüberwachung für Patienten, Praxen und Einsender gemäß ApBetrO § 17 und ADR P650. Medizinische Diagnosedaten bleiben unter DSGVO Art. 9 vollkommen vertraulich.'
-            : 'Transparent shipment verification for patients and clinics under ApBetrO § 17 and ADR P650. Medical diagnosis details remain strictly confidential under GDPR Art. 9.'}
-        </p>
-
-        {/* Input Bar */}
-        <form onSubmit={handleSearch} className="max-w-lg mx-auto pt-2 flex flex-col sm:flex-row gap-2">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
-            <input
-              type="text"
-              value={trackingInput}
-              onChange={(e) => setTrackingInput(e.target.value)}
-              placeholder={isDe ? 'z.B. DE-UN3373-2026-8821' : 'e.g. DE-UN3373-2026-8821'}
-              required
-              className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-10 pr-4 py-3 text-white placeholder-slate-500 text-xs sm:text-sm font-mono focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={loading}
-            className="px-6 py-3 bg-red-600 hover:bg-red-500 text-white font-bold text-xs sm:text-sm rounded-xl transition shadow-lg shadow-red-900/30 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-          >
-            {loading ? (
-              <span>{isDe ? 'Wird geladen...' : 'Searching...'}</span>
-            ) : (
-              <>
-                <span>{isDe ? 'Sendung prüfen' : 'Track Shipment'}</span>
-                <ArrowRight className="w-4 h-4" />
-              </>
-            )}
-          </button>
-        </form>
-
-        <div className="text-[11px] text-slate-400 flex items-center justify-center gap-3 pt-1">
-          <span>
-            {isDe ? 'Beispiel-Nummer zum Testen: ' : 'Sample number for testing: '}
-            <button type="button" onClick={() => setTrackingInput('DE-UN3373-2026-8821')} className="underline text-red-400 hover:text-red-300 font-mono">
-              DE-UN3373-2026-8821
+    <div className={`min-h-screen flex flex-col justify-between transition-colors ${
+      isNightShift ? 'bg-slate-950 text-slate-100' : 'bg-slate-100 text-slate-900'
+    }`}>
+      <main id="main-content" tabIndex={-1} className="flex-1 max-w-3xl w-full mx-auto space-y-6 py-8 px-4 sm:px-6 focus:outline-none">
+        {onBack && (
+          <div>
+            <button
+              onClick={onBack}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg font-medium text-sm transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 shadow-sm min-h-[44px]"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              {isDe ? 'Zurück zur Startseite' : 'Back to Home'}
             </button>
-          </span>
-        </div>
-      </div>
+          </div>
+        )}
 
-      {/* Error Message */}
+        {/* Header Banner */}
+        <div className="bg-gradient-to-r from-red-950/60 via-slate-900 to-slate-900 border border-red-900/40 rounded-3xl p-6 sm:p-8 text-center space-y-3 relative overflow-hidden shadow-2xl">
+          <div className="inline-flex p-3 bg-red-600/20 text-red-400 border border-red-500/30 rounded-2xl shadow-inner">
+            <ShieldCheck className="w-9 h-9" />
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+            {isDe ? 'MediGo Sendungsverfolgung' : 'MediGo Specimen Tracking'}
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-300 max-w-xl mx-auto leading-relaxed">
+            {isDe
+              ? 'Statusüberwachung für Praxen, Labore und Einsender nach ADR P650. Medizinische Diagnosedaten bleiben unter DSGVO Art. 9 vollkommen geschützt.'
+              : 'Status tracking for clinics and laboratories under ADR P650. Medical diagnostic data remains strictly protected under GDPR Art. 9.'}
+          </p>
+
+          {/* Input Bar */}
+          <form onSubmit={handleSearch} className="max-w-lg mx-auto pt-2 space-y-2">
+            <div className="text-left">
+              <label htmlFor="patient-tracking-input" className="block text-xs font-semibold text-slate-200 mb-1.5">
+                {isDe ? 'Sendungsnummer oder Tracking-Token eingeben:' : 'Enter Tracking Number or Token:'}
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  id="patient-tracking-input"
+                  type="text"
+                  autoComplete="off"
+                  aria-describedby={errorMessage ? "patient-tracking-error" : undefined}
+                  value={trackingInput}
+                  onChange={(e) => setTrackingInput(e.target.value)}
+                  placeholder={isDe ? 'z.B. MEDIGO-DEMO-0000' : 'e.g. MEDIGO-DEMO-0000'}
+                  className="w-full bg-slate-950/90 border border-slate-700 rounded-2xl py-3 pl-4 pr-4 text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 font-mono shadow-inner min-h-[44px]"
+                />
+                <button
+                  type="submit"
+                  disabled={loading || !trackingInput.trim()}
+                  className="bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white font-bold px-6 py-3 rounded-2xl text-sm transition-all shadow-lg shadow-red-950/40 flex items-center justify-center gap-2 shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 min-h-[44px]"
+                >
+                  {loading ? (
+                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  ) : (
+                    <>
+                      <Search className="w-4 h-4" />
+                      <span>{isDe ? 'Status abrufen' : 'Track Status'}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        {/* Error Message */}
       {errorMessage && (
-        <div className="bg-red-950/60 border border-red-800 rounded-2xl p-4 text-xs text-red-200 flex items-center gap-3">
+        <div id="patient-tracking-error" role="alert" className="bg-red-950/60 border border-red-800 rounded-2xl p-4 text-xs text-red-200 flex items-center gap-3">
           <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
           <span>{errorMessage}</span>
         </div>
@@ -209,8 +233,8 @@ export const PatientTrackingView: React.FC = () => {
                     <div className={`h-2 rounded-full transition-all ${
                       isPassed ? 'bg-red-500' : 'bg-slate-800'
                     } ${isCurrent ? 'ring-2 ring-red-400 ring-offset-2 ring-offset-slate-900' : ''}`} />
-                    <span className={`text-[10px] sm:text-xs block font-medium truncate ${
-                      isPassed ? 'text-white' : 'text-slate-500'
+                    <span className={`text-xs block font-medium truncate ${
+                      isPassed ? 'text-white' : 'text-slate-400'
                     }`}>
                       {isDe ? item.labelDe : item.labelEn}
                     </span>
@@ -248,7 +272,7 @@ export const PatientTrackingView: React.FC = () => {
           </div>
 
           {/* Legal Compliance & GDPR Art. 9 Notice */}
-          <div className="bg-slate-950/80 p-4 rounded-2xl border border-slate-800 text-[11px] text-slate-400 space-y-1.5">
+          <div className="bg-slate-950/80 p-4 rounded-2xl border border-slate-800 text-xs text-slate-300 space-y-1.5">
             <div className="flex items-center gap-2 text-slate-200 font-semibold">
               <Lock className="w-3.5 h-3.5 text-red-400" />
               <span>{isDe ? 'DSGVO Art. 9 & Deutsches Patientengeheimnis (§ 203 StGB)' : 'GDPR Art. 9 & Medical Secrecy (§ 203 StGB)'}</span>
@@ -261,6 +285,9 @@ export const PatientTrackingView: React.FC = () => {
           </div>
         </div>
       )}
+      </main>
+
+      <LegalFooter onNavigate={onNavigate} isNightShift={isNightShift} />
     </div>
   );
 };

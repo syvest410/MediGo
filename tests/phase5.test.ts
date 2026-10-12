@@ -58,17 +58,50 @@ describe('Phase 5 Security Verification & Regression Matrix', () => {
     });
   });
 
-  // 2. CSRF Origin Validation (Rejecting Arbitrary .vercel.app Attackers)
+  // 2. CSRF Origin Validation (Consolidated Allowlist Enforcement)
   describe('2. CSRF Origin Enforcement on Refresh, Logout, and Password Change', () => {
     const maliciousVercelOrigin = 'https://phishing-scam.vercel.app';
+    const evilOrigins = [
+      'https://evil.example',
+      'https://ais-dev-evil.europe-west1.run.app',
+      'https://x.vercel.app',
+      'null',
+    ];
 
-    it('POST /api/auth/refresh rejects malicious vercel origin with 403', async () => {
+    evilOrigins.forEach((origin) => {
+      it(`POST /api/auth/refresh rejects ${origin} with 403 and no CORS headers`, async () => {
+        const res = await request(app)
+          .post('/api/auth/refresh')
+          .set('Origin', origin);
+
+        expect(res.status).toBe(403);
+        expect(res.body.code).toBe('CSRF_ORIGIN_DENIED');
+        expect(res.headers['access-control-allow-origin']).toBeUndefined();
+      });
+    });
+
+    it('POST /api/auth/refresh with configured APP_URL passes CSRF check', async () => {
+      const appUrl = process.env.APP_URL || 'http://localhost:3000';
       const res = await request(app)
         .post('/api/auth/refresh')
-        .set('Origin', maliciousVercelOrigin);
+        .set('Origin', appUrl);
 
-      expect(res.status).toBe(403);
-      expect(res.body.code).toBe('CSRF_ORIGIN_DENIED');
+      // It should pass CSRF check (may return 401 because no cookie was provided, but NOT 403 CSRF_ORIGIN_DENIED)
+      expect(res.status).not.toBe(403);
+      expect(res.body.code).not.toBe('CSRF_ORIGIN_DENIED');
+      expect(res.headers['access-control-allow-origin']).toBe(appUrl);
+    });
+
+    it('POST /api/auth/refresh in production rejects missing Origin AND missing Referer with 403', async () => {
+      const origEnv = process.env.NODE_ENV;
+      try {
+        process.env.NODE_ENV = 'production';
+        const res = await request(app).post('/api/auth/refresh');
+        expect(res.status).toBe(403);
+        expect(res.body.code).toBe('CSRF_ORIGIN_DENIED');
+      } finally {
+        process.env.NODE_ENV = origEnv;
+      }
     });
 
     it('POST /api/auth/logout rejects malicious vercel origin with 403', async () => {
@@ -78,6 +111,7 @@ describe('Phase 5 Security Verification & Regression Matrix', () => {
 
       expect(res.status).toBe(403);
       expect(res.body.code).toBe('CSRF_ORIGIN_DENIED');
+      expect(res.headers['access-control-allow-origin']).toBeUndefined();
     });
 
     it('POST /api/auth/change-password rejects malicious vercel origin with 403', async () => {
@@ -204,6 +238,29 @@ describe('Phase 5 Security Verification & Regression Matrix', () => {
       expect(res.status).toBe(404);
       expect(res.body.error).toBeUndefined();
       expect(typeof res.body.message).toBe('string');
+    });
+  });
+
+  // 7. HTTP Security Headers (CSP, Referrer-Policy, Permissions-Policy)
+  describe('7. HTTP Security Headers Enforcement', () => {
+    it('GET /api/health emits Helmet CSP, Referrer-Policy, and Permissions-Policy headers', async () => {
+      const res = await request(app).get('/api/health');
+      expect(res.status).toBe(200);
+
+      // Verify Content-Security-Policy (Report-Only or Enforced)
+      const csp = res.headers['content-security-policy-report-only'] || res.headers['content-security-policy'];
+      expect(csp).toBeDefined();
+      expect(csp).toContain("default-src 'self'");
+      expect(csp).toContain("script-src 'self'");
+      expect(csp).toContain("style-src 'self' 'unsafe-inline'");
+      expect(csp).toContain("frame-ancestors 'none'");
+      expect(csp).toContain("object-src 'none'");
+
+      // Verify Referrer-Policy
+      expect(res.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+
+      // Verify Permissions-Policy
+      expect(res.headers['permissions-policy']).toBe('camera=(self), microphone=(), geolocation=()');
     });
   });
 });

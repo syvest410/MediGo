@@ -21,6 +21,7 @@ import { Role, User } from '../../types';
 import { INITIAL_USERS } from '../../lib/db';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
+import { LegalFooter } from '../Legal/LegalFooter';
 import medigoLogoImg from '../../assets/images/medigo_logo_1785514597465.jpg';
 import medigoHeroDayImg from '../../assets/images/medigo_hero_day_1785704976788.jpg';
 import medigoHeroNightImg from '../../assets/images/medigo_hero_night_1785704992896.jpg';
@@ -31,13 +32,15 @@ interface HomePageLandingProps {
   onOpenMobileInstall?: () => void;
   isNightShift?: boolean;
   onToggleNightShift?: () => void;
+  onNavigate?: (path: string) => void;
 }
 
 export const HomePageLanding: React.FC<HomePageLandingProps> = ({
   onLogin,
   onOpenMobileInstall,
   isNightShift = false,
-  onToggleNightShift
+  onToggleNightShift,
+  onNavigate = (_path: string) => {},
 }) => {
   const { language, toggleLanguage, t } = useLanguage();
   const isDe = language === 'de';
@@ -79,6 +82,24 @@ export const HomePageLanding: React.FC<HomePageLandingProps> = ({
     formCard?.scrollIntoView({ behavior: 'smooth' });
   };
 
+  const loginRoles: Role[] = ['CLIENT_CLINIC', 'DRIVER', 'DISPATCHER'];
+  const handleRoleKeyDown = (e: React.KeyboardEvent, currentRole: Role) => {
+    const currentIndex = loginRoles.indexOf(currentRole);
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      const nextRole = loginRoles[(currentIndex + 1) % loginRoles.length];
+      setSelectedRole(nextRole);
+      setEmailInput('');
+      document.getElementById(`role-tab-${nextRole}`)?.focus();
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const prevRole = loginRoles[(currentIndex - 1 + loginRoles.length) % loginRoles.length];
+      setSelectedRole(prevRole);
+      setEmailInput('');
+      document.getElementById(`role-tab-${prevRole}`)?.focus();
+    }
+  };
+
   return (
     <div className={`min-h-screen transition-colors duration-500 flex flex-col font-sans selection:bg-red-600 selection:text-white ${
       isNightShift ? 'bg-slate-950 text-slate-100' : 'bg-slate-100 text-slate-900'
@@ -118,18 +139,37 @@ export const HomePageLanding: React.FC<HomePageLandingProps> = ({
           {/* Nav Actions */}
           <div className="flex items-center space-x-2.5 text-xs">
             {/* Language Switcher */}
-            <button
-              onClick={toggleLanguage}
-              className={`flex items-center space-x-1 px-3 py-1.5 rounded-lg border text-xs font-bold transition-all shadow-sm ${
-                isNightShift
-                  ? 'bg-slate-800 hover:bg-slate-700 text-slate-100 border-slate-700'
-                  : 'bg-slate-100 hover:bg-slate-200 text-slate-900 border-slate-300'
-              }`}
-              title={isDe ? 'Sprache wechseln (Deutsch / English)' : 'Switch Language (German / English)'}
-            >
-              <Globe className="w-3.5 h-3.5 text-red-500" />
-              <span>{isDe ? '🇩🇪 DE' : '🇬🇧 EN'}</span>
-            </button>
+            <div className="inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-bold shadow-sm" role="group" aria-label={isDe ? 'Sprachauswahl' : 'Language Selection'}>
+              <button
+                type="button"
+                onClick={() => { if (!isDe) toggleLanguage(); }}
+                aria-pressed={isDe}
+                lang="de"
+                className={`px-2.5 py-1 rounded transition-colors min-h-[32px] ${
+                  isDe
+                    ? 'bg-red-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+                title="Deutsch"
+              >
+                DE
+              </button>
+              <span className="text-slate-300 dark:text-slate-600 px-0.5 select-none" aria-hidden="true">|</span>
+              <button
+                type="button"
+                onClick={() => { if (isDe) toggleLanguage(); }}
+                aria-pressed={!isDe}
+                lang="en"
+                className={`px-2.5 py-1 rounded transition-colors min-h-[32px] ${
+                  !isDe
+                    ? 'bg-red-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+                title="English"
+              >
+                EN
+              </button>
+            </div>
 
             {onToggleNightShift && (
               <button
@@ -161,7 +201,13 @@ export const HomePageLanding: React.FC<HomePageLandingProps> = ({
             )}
 
             <button
-              onClick={() => onLogin({ id: 'PATIENT-ANON', email: 'tracking@medigo-hessen.de', name: isDe ? 'Patient / Empfänger' : 'Patient / Recipient', role: 'PATIENT' }, 'PATIENT_TRACKING')}
+              onClick={() => {
+                if (onNavigate) {
+                  onNavigate('/tracking');
+                } else {
+                  onLogin({ id: 'PATIENT-ANON', email: 'sendungsverfolgung@beispiel.de', name: isDe ? 'Sendungsverfolgung' : 'Specimen Tracking', role: 'PATIENT' }, 'PATIENT_TRACKING');
+                }
+              }}
               className={`flex items-center space-x-1.5 border px-3 py-1.5 rounded-lg transition-all font-bold ${
                 isNightShift
                   ? 'bg-slate-800 hover:bg-slate-700 text-white border-slate-700'
@@ -183,6 +229,9 @@ export const HomePageLanding: React.FC<HomePageLandingProps> = ({
 
         </div>
       </header>
+
+      {/* Main Landmark for Accessibility */}
+      <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
 
       {/* FIRST SECTION / HERO SECTION WITH DYNAMIC BACKGROUND IMAGE */}
       <section className="relative overflow-hidden min-h-[580px] py-12 px-4 sm:px-6 w-full flex-1 flex flex-col justify-center">
@@ -229,9 +278,9 @@ export const HomePageLanding: React.FC<HomePageLandingProps> = ({
                 <div>
                   <h4 className="font-bold text-white text-sm flex items-center space-x-2">
                     <span>{t('location.hq_full')}</span>
-                    <span className="text-[10px] bg-red-950 border border-red-800 text-red-300 font-mono px-2 py-0.5 rounded">65189 Wiesbaden</span>
+                    <span className="text-xs bg-red-950 border border-red-800 text-red-300 font-mono px-2 py-0.5 rounded">65189 Wiesbaden</span>
                   </h4>
-                  <p className="text-slate-300 text-[11px] mt-0.5 leading-relaxed">
+                  <p className="text-slate-300 text-xs mt-0.5 leading-relaxed">
                     {t('landing.hq_detail')}
                   </p>
                 </div>
@@ -245,7 +294,7 @@ export const HomePageLanding: React.FC<HomePageLandingProps> = ({
                 </div>
                 <div className="bg-slate-900/80 border border-slate-700/80 backdrop-blur-md p-2.5 rounded-xl flex items-center space-x-2 shadow-lg">
                   <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span className="font-medium">{isDe ? 'UN 3373 & P650 Konform' : 'UN 3373 & P650 Compliant'}</span>
+                  <span className="font-medium">{isDe ? 'ADR / UN 3373 (P650)' : 'ADR / UN 3373 (P650)'}</span>
                 </div>
                 <div className="bg-slate-900/80 border border-slate-700/80 backdrop-blur-md p-2.5 rounded-xl flex items-center space-x-2 shadow-lg">
                   <Zap className="w-4 h-4 text-amber-400 shrink-0" />
@@ -261,19 +310,19 @@ export const HomePageLanding: React.FC<HomePageLandingProps> = ({
               }`}>
                 <div className="w-full sm:w-48 h-32 rounded-xl overflow-hidden border border-slate-600 shrink-0 relative group shadow-md">
                   <img 
-                    src={isNightShift ? medigoNightImg : medigoLogoImg} 
-                    alt={isNightShift ? "MediGo 24/7 Notfall-Nachtdienst Vehicle" : "MediGo UN 3373 Delivery Fleet Van"} 
+                    src={isNightShift ? medigoNightImg : medigoHeroDayImg} 
+                    alt={isNightShift ? "MediGo Bereitschafts-Fahrzeug" : "MediGo UN 3373 Kurierfahrzeug"} 
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
-                  <div className="absolute bottom-1 right-1 bg-slate-950/90 backdrop-blur text-red-400 font-bold text-[9px] px-1.5 py-0.5 rounded border border-slate-700 flex items-center space-x-1">
-                    {isNightShift ? <Moon className="w-3 h-3 text-indigo-400" /> : <Sun className="w-3 h-3 text-amber-400" />}
-                    <span>{isNightShift ? 'NIGHT WI-MG 7741' : 'DAY WI-MG 7741'}</span>
+                  <div className="absolute bottom-1 right-1 bg-slate-950/90 backdrop-blur text-red-400 font-bold text-xs px-2 py-0.5 rounded border border-slate-700 flex items-center space-x-1">
+                    {isNightShift ? <Moon className="w-3.5 h-3.5 text-indigo-400" /> : <Sun className="w-3.5 h-3.5 text-amber-400" />}
+                    <span>{isNightShift ? 'BEREITSCHAFT' : 'TAGDIENST'}</span>
                   </div>
                 </div>
                 <div className="space-y-1 text-xs">
                   <div className="flex items-center space-x-2">
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase border ${
+                    <span className={`text-xs font-bold px-2 py-0.5 rounded uppercase border ${
                       isNightShift
                         ? 'bg-indigo-900 text-indigo-200 border-indigo-600'
                         : 'bg-red-950 text-red-300 border-red-800'
@@ -283,7 +332,7 @@ export const HomePageLanding: React.FC<HomePageLandingProps> = ({
                     {onToggleNightShift && (
                       <button
                         onClick={onToggleNightShift}
-                        className="text-[10px] text-slate-300 hover:text-white underline font-semibold"
+                        className="text-xs text-slate-300 hover:text-white underline font-semibold"
                       >
                         {isNightShift ? t('landing.switch_to_day') : t('landing.switch_to_night')}
                       </button>
@@ -292,7 +341,7 @@ export const HomePageLanding: React.FC<HomePageLandingProps> = ({
                   <h4 className="font-bold text-white text-sm">
                     {isNightShift ? t('landing.night_fleet_title') : t('landing.day_fleet_title')}
                   </h4>
-                  <p className="text-slate-300 text-[11px] leading-relaxed">
+                  <p className="text-slate-300 text-xs leading-relaxed">
                     {isNightShift ? t('landing.night_fleet_desc') : t('landing.day_fleet_desc')}
                   </p>
                 </div>
@@ -319,22 +368,32 @@ export const HomePageLanding: React.FC<HomePageLandingProps> = ({
                 </div>
 
                 {loginError && (
-                  <div className="bg-red-950/80 border border-red-700 text-red-200 text-xs p-3 rounded-xl flex items-center space-x-2">
+                  <div id="landing-login-error" role="alert" className="bg-red-950/80 border border-red-700 text-red-200 text-xs p-3 rounded-xl flex items-center space-x-2">
                     <span>{loginError}</span>
                   </div>
                 )}
 
               {/* Role Selection Tabs */}
-              <div className={`grid grid-cols-3 gap-1.5 p-1 rounded-xl border text-xs ${
-                isNightShift ? 'bg-slate-950 border-slate-800' : 'bg-slate-100 border-slate-300'
-              }`}>
+              <div 
+                role="tablist" 
+                aria-label={isDe ? 'Rolle für Anmeldung' : 'Role for login'} 
+                className={`grid grid-cols-3 gap-1.5 p-1 rounded-xl border text-xs ${
+                  isNightShift ? 'bg-slate-950 border-slate-800' : 'bg-slate-100 border-slate-300'
+                }`}
+              >
                 <button
                   type="button"
+                  role="tab"
+                  id="role-tab-CLIENT_CLINIC"
+                  aria-selected={selectedRole === 'CLIENT_CLINIC'}
+                  aria-controls="role-form-panel"
+                  tabIndex={selectedRole === 'CLIENT_CLINIC' ? 0 : -1}
+                  onKeyDown={(e) => handleRoleKeyDown(e, 'CLIENT_CLINIC')}
                   onClick={() => {
                     setSelectedRole('CLIENT_CLINIC');
-                    setEmailInput('probeneingang@kgu.de');
+                    setEmailInput('');
                   }}
-                  className={`py-2 px-1 rounded-lg font-bold transition-all flex flex-col items-center justify-center text-center space-y-1 ${
+                  className={`py-2 px-1 rounded-lg font-bold transition-all flex flex-col items-center justify-center text-center space-y-1 min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 ${
                     selectedRole === 'CLIENT_CLINIC'
                       ? 'bg-red-600 text-white shadow'
                       : isNightShift ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
@@ -346,10 +405,17 @@ export const HomePageLanding: React.FC<HomePageLandingProps> = ({
 
                 <button
                   type="button"
+                  role="tab"
+                  id="role-tab-DRIVER"
+                  aria-selected={selectedRole === 'DRIVER'}
+                  aria-controls="role-form-panel"
+                  tabIndex={selectedRole === 'DRIVER' ? 0 : -1}
+                  onKeyDown={(e) => handleRoleKeyDown(e, 'DRIVER')}
                   onClick={() => {
                     setSelectedRole('DRIVER');
+                    setEmailInput('');
                   }}
-                  className={`py-2 px-1 rounded-lg font-bold transition-all flex flex-col items-center justify-center text-center space-y-1 ${
+                  className={`py-2 px-1 rounded-lg font-bold transition-all flex flex-col items-center justify-center text-center space-y-1 min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 ${
                     selectedRole === 'DRIVER'
                       ? 'bg-red-600 text-white shadow'
                       : isNightShift ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
@@ -361,11 +427,17 @@ export const HomePageLanding: React.FC<HomePageLandingProps> = ({
 
                 <button
                   type="button"
+                  role="tab"
+                  id="role-tab-DISPATCHER"
+                  aria-selected={selectedRole === 'DISPATCHER'}
+                  aria-controls="role-form-panel"
+                  tabIndex={selectedRole === 'DISPATCHER' ? 0 : -1}
+                  onKeyDown={(e) => handleRoleKeyDown(e, 'DISPATCHER')}
                   onClick={() => {
                     setSelectedRole('DISPATCHER');
-                    setEmailInput('dispatch@medigo-hessen.de');
+                    setEmailInput('');
                   }}
-                  className={`py-2 px-1 rounded-lg font-bold transition-all flex flex-col items-center justify-center text-center space-y-1 ${
+                  className={`py-2 px-1 rounded-lg font-bold transition-all flex flex-col items-center justify-center text-center space-y-1 min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 ${
                     selectedRole === 'DISPATCHER'
                       ? 'bg-red-600 text-white shadow'
                       : isNightShift ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
@@ -377,44 +449,57 @@ export const HomePageLanding: React.FC<HomePageLandingProps> = ({
               </div>
 
               {/* Form Body */}
-              <form onSubmit={handleFormLogin} className="space-y-4 text-xs">
+              <form 
+                id="role-form-panel" 
+                role="tabpanel" 
+                aria-labelledby={`role-tab-${selectedRole}`} 
+                onSubmit={handleFormLogin} 
+                className="space-y-4 text-xs"
+              >
                 
                 {selectedRole === 'CLIENT_CLINIC' && (
                   <>
                     <div>
-                      <label className={`block font-semibold mb-1 ${isNightShift ? 'text-slate-300' : 'text-slate-700'}`}>{t('login.clinic_email')}</label>
+                      <label htmlFor="landing-email-clinic" className={`block font-semibold mb-1 ${isNightShift ? 'text-slate-300' : 'text-slate-700'}`}>{t('login.clinic_email')}</label>
                       <input
+                        id="landing-email-clinic"
                         type="email"
+                        autoComplete="email"
+                        aria-describedby={loginError ? "landing-login-error" : undefined}
                         required
-                        placeholder="probeneingang@kgu.de"
+                        placeholder={isDe ? "beispiel@praxis.de" : "clinic@example.org"}
                         value={emailInput}
                         onChange={(e) => setEmailInput(e.target.value)}
-                        className={`w-full rounded-lg p-2.5 focus:outline-none focus:border-red-500 border ${
+                        className={`w-full rounded-lg p-2.5 focus:outline-none focus:border-red-500 border min-h-[44px] ${
                           isNightShift ? 'bg-slate-950 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
                         }`}
                       />
                     </div>
                     <div>
-                      <label className={`block font-semibold mb-1 ${isNightShift ? 'text-slate-300' : 'text-slate-700'}`}>{t('login.password')}</label>
+                      <label htmlFor="landing-password-clinic" className={`block font-semibold mb-1 ${isNightShift ? 'text-slate-300' : 'text-slate-700'}`}>{t('login.password')}</label>
                       <input
+                        id="landing-password-clinic"
                         type="password"
+                        autoComplete="current-password"
+                        aria-describedby={loginError ? "landing-login-error" : undefined}
                         required
                         placeholder="••••••••••••"
                         value={passwordInput}
                         onChange={(e) => setPasswordInput(e.target.value)}
-                        className={`w-full rounded-lg p-2.5 focus:outline-none focus:border-red-500 border ${
+                        className={`w-full rounded-lg p-2.5 focus:outline-none focus:border-red-500 border min-h-[44px] ${
                           isNightShift ? 'bg-slate-950 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
                         }`}
                       />
                     </div>
                     <div>
-                      <label className={`block font-semibold mb-1 ${isNightShift ? 'text-slate-300' : 'text-slate-700'}`}>{t('login.contract_number')}</label>
+                      <label htmlFor="landing-contract-clinic" className={`block font-semibold mb-1 ${isNightShift ? 'text-slate-300' : 'text-slate-700'}`}>{t('login.contract_number')}</label>
                       <input
+                        id="landing-contract-clinic"
                         type="text"
-                        placeholder="CTR-2026-UKF-HE-01"
+                        placeholder="CTR-DEMO-0000"
                         value={contractInput}
                         onChange={(e) => setContractInput(e.target.value)}
-                        className={`w-full rounded-lg p-2.5 focus:outline-none focus:border-red-500 font-mono border ${
+                        className={`w-full rounded-lg p-2.5 focus:outline-none focus:border-red-500 font-mono border min-h-[44px] ${
                           isNightShift ? 'bg-slate-950 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
                         }`}
                       />
@@ -425,25 +510,31 @@ export const HomePageLanding: React.FC<HomePageLandingProps> = ({
                 {selectedRole === 'DRIVER' && (
                   <>
                     <div>
-                      <label className="block text-slate-300 font-semibold mb-1">{t('login.dispatcher_email')}</label>
+                      <label htmlFor="landing-email-driver" className="block text-slate-300 font-semibold mb-1">{t('login.dispatcher_email')}</label>
                       <input
+                        id="landing-email-driver"
                         type="email"
+                        autoComplete="email"
+                        aria-describedby={loginError ? "landing-login-error" : undefined}
                         required
-                        placeholder="hans.schmidt@medigo-hessen.de"
+                        placeholder={isDe ? "kurier@beispiel.de" : "driver@example.org"}
                         value={emailInput}
                         onChange={(e) => setEmailInput(e.target.value)}
-                        className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-red-500 font-mono"
+                        className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-red-500 font-mono min-h-[44px]"
                       />
                     </div>
                     <div>
-                      <label className="block text-slate-300 font-semibold mb-1">{t('login.password')}</label>
+                      <label htmlFor="landing-password-driver" className="block text-slate-300 font-semibold mb-1">{t('login.password')}</label>
                       <input
+                        id="landing-password-driver"
                         type="password"
+                        autoComplete="current-password"
+                        aria-describedby={loginError ? "landing-login-error" : undefined}
                         required
                         placeholder="••••••••••••"
                         value={passwordInput}
                         onChange={(e) => setPasswordInput(e.target.value)}
-                        className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-red-500"
+                        className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-red-500 min-h-[44px]"
                       />
                     </div>
                   </>
@@ -452,25 +543,31 @@ export const HomePageLanding: React.FC<HomePageLandingProps> = ({
                 {selectedRole === 'DISPATCHER' && (
                   <>
                     <div>
-                      <label className="block text-slate-300 font-semibold mb-1">{t('login.dispatcher_email')}</label>
+                      <label htmlFor="landing-email-dispatcher" className="block text-slate-300 font-semibold mb-1">{t('login.dispatcher_email')}</label>
                       <input
+                        id="landing-email-dispatcher"
                         type="email"
+                        autoComplete="email"
+                        aria-describedby={loginError ? "landing-login-error" : undefined}
                         required
-                        placeholder="dispatch@medigo-hessen.de"
+                        placeholder={isDe ? "disposition@beispiel.de" : "dispatch@example.org"}
                         value={emailInput}
                         onChange={(e) => setEmailInput(e.target.value)}
-                        className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-red-500"
+                        className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-red-500 min-h-[44px]"
                       />
                     </div>
                     <div>
-                      <label className="block text-slate-300 font-semibold mb-1">{t('login.password')}</label>
+                      <label htmlFor="landing-password-dispatcher" className="block text-slate-300 font-semibold mb-1">{t('login.password')}</label>
                       <input
+                        id="landing-password-dispatcher"
                         type="password"
+                        autoComplete="current-password"
+                        aria-describedby={loginError ? "landing-login-error" : undefined}
                         required
                         placeholder="••••••••••••"
                         value={passwordInput}
                         onChange={(e) => setPasswordInput(e.target.value)}
-                        className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-red-500"
+                        className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-red-500 min-h-[44px]"
                       />
                     </div>
                   </>
@@ -479,7 +576,7 @@ export const HomePageLanding: React.FC<HomePageLandingProps> = ({
                 <button
                   type="submit"
                   disabled={isLoggingIn}
-                  className="w-full bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white font-extrabold py-3 rounded-xl transition-all shadow-lg flex items-center justify-center space-x-2 text-sm"
+                  className="w-full bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white font-extrabold py-3 rounded-xl transition-all shadow-lg flex items-center justify-center space-x-2 text-sm min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
                 >
                   <span>{isLoggingIn ? (isDe ? 'Wird angemeldet...' : 'Signing In...') : t('login.submit_btn')}</span>
                   <ArrowRight className="w-4 h-4" />
@@ -694,15 +791,10 @@ export const HomePageLanding: React.FC<HomePageLandingProps> = ({
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className={`py-6 px-4 sm:px-6 border-t text-xs text-center transition-colors ${
-        isNightShift ? 'border-slate-900 bg-slate-950 text-slate-500' : 'border-slate-200 bg-slate-100 text-slate-600'
-      }`}>
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span>{t('landing.footer_copy')}</span>
-          <span>{t('landing.footer_cert')}</span>
-        </div>
-      </footer>
+      </main>
+
+      {/* Legal Footer */}
+      <LegalFooter onNavigate={onNavigate} isNightShift={isNightShift} />
 
     </div>
   );

@@ -126,18 +126,37 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="hidden lg:flex items-center space-x-2">
             
             {/* Language Switcher Toggle (German DE / English EN) */}
-            <button
-              onClick={toggleLanguage}
-              className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-all min-h-[36px] ${
-                isNightShift
-                  ? 'bg-slate-800 hover:bg-slate-700 text-slate-100 border-slate-700 shadow-sm'
-                  : 'bg-slate-100 hover:bg-slate-200 text-slate-900 border-slate-300 shadow-sm'
-              }`}
-              title={isDe ? 'Sprache wechseln (Deutsch / Englisch)' : 'Switch Language (German / English)'}
-            >
-              <Globe className="w-3.5 h-3.5 text-red-500" />
-              <span>{isDe ? '🇩🇪 DE' : '🇬🇧 EN'}</span>
-            </button>
+            <div className="inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-bold shadow-sm" role="group" aria-label={isDe ? 'Sprachauswahl' : 'Language Selection'}>
+              <button
+                type="button"
+                onClick={() => { if (!isDe) toggleLanguage(); }}
+                aria-pressed={isDe}
+                lang="de"
+                className={`px-2 py-1 rounded transition-colors min-h-[32px] ${
+                  isDe
+                    ? 'bg-red-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+                title="Deutsch"
+              >
+                DE
+              </button>
+              <span className="text-slate-300 dark:text-slate-600 px-0.5 select-none" aria-hidden="true">|</span>
+              <button
+                type="button"
+                onClick={() => { if (isDe) toggleLanguage(); }}
+                aria-pressed={!isDe}
+                lang="en"
+                className={`px-2 py-1 rounded transition-colors min-h-[32px] ${
+                  !isDe
+                    ? 'bg-red-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+                title="English"
+              >
+                EN
+              </button>
+            </div>
             
             {/* Dynamic Day / Night Shift Mode Toggle */}
             {onToggleNightShift && (
@@ -294,18 +313,35 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Mobile Right Bar: Language Switcher, Mobile Menu Button & Quick Day/Night Toggle */}
           <div className="flex lg:hidden items-center space-x-1.5">
-            <button
-              onClick={toggleLanguage}
-              className={`p-2 rounded-xl border text-xs font-bold transition-all min-w-[42px] min-h-[42px] flex items-center justify-center ${
-                isNightShift
-                  ? 'bg-slate-800 border-slate-700 text-slate-100'
-                  : 'bg-slate-100 border-slate-300 text-slate-900'
-              }`}
-              aria-label="Switch Language"
-              title="Switch Language (DE / EN)"
-            >
-              <span className="text-xs font-black">{isDe ? '🇩🇪' : '🇬🇧'}</span>
-            </button>
+            <div className="inline-flex items-center rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-bold" role="group" aria-label={isDe ? 'Sprachauswahl' : 'Language Selection'}>
+              <button
+                type="button"
+                onClick={() => { if (!isDe) toggleLanguage(); }}
+                aria-pressed={isDe}
+                lang="de"
+                className={`min-w-[32px] min-h-[38px] px-2 py-1 rounded-lg transition-colors flex items-center justify-center font-bold ${
+                  isDe
+                    ? 'bg-red-600 text-white'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                DE
+              </button>
+              <span className="text-slate-300 dark:text-slate-600 px-0.5 select-none" aria-hidden="true">|</span>
+              <button
+                type="button"
+                onClick={() => { if (isDe) toggleLanguage(); }}
+                aria-pressed={!isDe}
+                lang="en"
+                className={`min-w-[32px] min-h-[38px] px-2 py-1 rounded-lg transition-colors flex items-center justify-center font-bold ${
+                  !isDe
+                    ? 'bg-red-600 text-white'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                EN
+              </button>
+            </div>
 
             {onToggleNightShift && (
               <button

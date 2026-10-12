@@ -784,7 +784,7 @@ var DatabaseService = class {
     }
     const salt = await bcrypt.genSalt(12);
     const passwordHash = await bcrypt.hash(payload.password, salt);
-    const randomSuffix = Math.floor(1e3 + Math.random() * 9e3);
+    const randomSuffix = `${Date.now().toString().slice(-4)}${Math.floor(1e3 + Math.random() * 9e3)}`;
     const rolePrefix = payload.role === "ADMIN" ? "USR-ADM" : payload.role === "DRIVER" ? "USR-DRV" : payload.role === "CLIENT_CLINIC" ? "USR-CLN" : payload.role === "LAB_STAFF" ? "USR-LAB" : "USR-DSP";
     const newUser = {
       id: `${rolePrefix}-${randomSuffix}`,
@@ -3517,6 +3517,73 @@ import jwt from "jsonwebtoken";
 import bcrypt2 from "bcryptjs";
 import crypto2 from "crypto";
 import dotenv from "dotenv";
+
+// src/server/origins.ts
+function parseOriginSafely(raw) {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.includes("*")) return null;
+  const urlString = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(urlString);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+    return parsed.origin.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+function getAllowedOrigins() {
+  const isProd = process.env.NODE_ENV === "production";
+  const origins = /* @__PURE__ */ new Set();
+  if (process.env.APP_URL) {
+    const origin = parseOriginSafely(process.env.APP_URL);
+    if (origin) origins.add(origin);
+  }
+  if (process.env.ALLOWED_ORIGINS) {
+    process.env.ALLOWED_ORIGINS.split(",").forEach((item) => {
+      const origin = parseOriginSafely(item);
+      if (origin) origins.add(origin);
+    });
+  }
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    const origin = parseOriginSafely(process.env.VERCEL_PROJECT_PRODUCTION_URL);
+    if (origin) origins.add(origin);
+  }
+  if (!isProd && process.env.VERCEL_URL) {
+    const origin = parseOriginSafely(process.env.VERCEL_URL);
+    if (origin) origins.add(origin);
+  }
+  if (!isProd) {
+    const localhostOrigins = [
+      "http://localhost:3000",
+      "http://localhost:5173",
+      "http://127.0.0.1:3000",
+      "http://127.0.0.1:5173"
+    ];
+    for (const loc of localhostOrigins) {
+      const origin = parseOriginSafely(loc);
+      if (origin) origins.add(origin);
+    }
+  }
+  return origins;
+}
+function isAllowedOrigin(origin) {
+  if (!origin || typeof origin !== "string") return false;
+  const trimmed = origin.trim().toLowerCase();
+  if (trimmed === "null" || trimmed === "" || trimmed.includes("*")) {
+    return false;
+  }
+  try {
+    const parsed = new URL(trimmed).origin.toLowerCase();
+    return getAllowedOrigins().has(parsed);
+  } catch {
+    return false;
+  }
+}
+
+// src/server/auth.ts
 dotenv.config();
 var JWT_ISSUER = "medigo-auth";
 var JWT_AUDIENCE = "medigo-api";
@@ -3524,15 +3591,38 @@ var REFRESH_COOKIE_NAME = "medigo_refresh_token";
 var DUMMY_HASH = bcrypt2.hashSync("Dummy_Anti_Timing_Enumeration_Salt_2026!#", 12);
 function validateJwtSecret() {
   const secret = process.env.JWT_SECRET;
-  if (!secret || secret.trim().length < 32) {
-    const errorMsg = "[FATAL SECURITY ERROR] JWT_SECRET environment variable is missing or shorter than 32 characters.";
+  const fail = (errorMsg) => {
     console.error(errorMsg);
     if (!process.env.VERCEL && (process.env.NODE_ENV === "production" || !process.env.VITEST && process.env.NODE_ENV !== "test")) {
       process.exit(1);
     }
     throw new Error(errorMsg);
+  };
+  if (!secret || secret.trim().length < 32) {
+    fail("[FATAL SECURITY ERROR] JWT_SECRET environment variable is missing or shorter than 32 characters.");
   }
-  return secret;
+  const trimmed = secret.trim();
+  const lower = trimmed.toLowerCase();
+  const stripped = lower.replace(/[^a-z0-9]/g, "");
+  const forbiddenSubstrings = ["replace_with", "replacewith", "changeme", "change_me", "secret", "example"];
+  for (const sub of forbiddenSubstrings) {
+    if (lower.includes(sub) || stripped.includes(sub.replace(/_/g, ""))) {
+      fail(`[FATAL SECURITY ERROR] JWT_SECRET contains insecure placeholder "${sub}". Use a cryptographically random secret.`);
+    }
+  }
+  const uniqueChars = new Set(trimmed.split("")).size;
+  if (uniqueChars < 12) {
+    fail(`[FATAL SECURITY ERROR] JWT_SECRET has low entropy: only ${uniqueChars} distinct characters found (minimum 12 required).`);
+  }
+  let classCount = 0;
+  if (/[a-z]/.test(trimmed)) classCount++;
+  if (/[A-Z]/.test(trimmed)) classCount++;
+  if (/[0-9]/.test(trimmed)) classCount++;
+  if (/[^a-zA-Z0-9]/.test(trimmed)) classCount++;
+  if (classCount < 2) {
+    fail("[FATAL SECURITY ERROR] JWT_SECRET must not use a single character class. Mix uppercase, lowercase, numbers, or symbols.");
+  }
+  return trimmed;
 }
 var initialJwtSecret = "";
 try {
@@ -3598,57 +3688,36 @@ function getRefreshCookieOptions() {
 function validateCsrfOrigin(req, res, next) {
   const originHeader = req.headers.origin;
   const refererHeader = req.headers.referer;
-  let requestOrigin = null;
-  if (originHeader) {
-    requestOrigin = originHeader.trim().toLowerCase();
-  } else if (refererHeader) {
-    try {
-      requestOrigin = new URL(refererHeader).origin.toLowerCase();
-    } catch {
-      requestOrigin = null;
-    }
-  }
-  const appUrl = process.env.APP_URL;
-  const validOrigins = /* @__PURE__ */ new Set();
-  if (appUrl) {
-    try {
-      validOrigins.add(new URL(appUrl).origin.toLowerCase());
-    } catch {
-      validOrigins.add(appUrl.toLowerCase().trim());
-    }
-  }
-  if (process.env.NODE_ENV !== "production") {
-    validOrigins.add("http://localhost:3000");
-    validOrigins.add("http://localhost:5173");
-    validOrigins.add("http://127.0.0.1:3000");
-    validOrigins.add("http://127.0.0.1:5173");
-  }
-  const allowedOriginsEnv = process.env.ALLOWED_ORIGINS;
-  if (allowedOriginsEnv) {
-    allowedOriginsEnv.split(",").forEach((o) => {
-      try {
-        validOrigins.add(new URL(o).origin.toLowerCase());
-      } catch {
-        const trimmed = o.trim().toLowerCase();
-        if (trimmed) validOrigins.add(trimmed);
-      }
+  const isProd = process.env.NODE_ENV === "production";
+  if (isProd && !originHeader && !refererHeader) {
+    return res.status(403).json({
+      code: "CSRF_ORIGIN_DENIED",
+      message: "Forbidden: Missing Origin and Referer in production."
     });
   }
-  if (process.env.VERCEL_URL) {
-    validOrigins.add(`https://${process.env.VERCEL_URL.toLowerCase().trim()}`);
-  }
-  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
-    validOrigins.add(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.toLowerCase().trim()}`);
-  }
-  validOrigins.add("https://aistudio.google.com");
-  if (requestOrigin) {
-    const isAllowed = validOrigins.has(requestOrigin) || requestOrigin.endsWith(".run.app") && (requestOrigin.includes("ais-dev-") || requestOrigin.includes("ais-pre-"));
-    if (!isAllowed) {
+  if (originHeader) {
+    if (!isAllowedOrigin(originHeader)) {
       return res.status(403).json({
         code: "CSRF_ORIGIN_DENIED",
         message: "Forbidden: Request origin does not match allowed application domain."
       });
     }
+    return next();
+  }
+  if (refererHeader) {
+    let refererOrigin = null;
+    try {
+      refererOrigin = new URL(refererHeader).origin.toLowerCase();
+    } catch {
+      refererOrigin = null;
+    }
+    if (!refererOrigin || !isAllowedOrigin(refererOrigin)) {
+      return res.status(403).json({
+        code: "CSRF_ORIGIN_DENIED",
+        message: "Forbidden: Request referer does not match allowed application domain."
+      });
+    }
+    return next();
   }
   next();
 }
@@ -4088,42 +4157,36 @@ function validateStateTransition(order, targetStatus, context) {
 var app = express();
 app.set("trust proxy", 1);
 app.use(helmet({
-  contentSecurityPolicy: false,
+  contentSecurityPolicy: {
+    reportOnly: true,
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      // Justification: required for Tailwind dynamic utility classes and React inline telemetry styles
+      imgSrc: ["'self'", "data:", "blob:"],
+      fontSrc: ["'self'"],
+      connectSrc: ["'self'"],
+      frameAncestors: ["'none'"],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+      upgradeInsecureRequests: null
+    }
+  },
+  referrerPolicy: {
+    policy: "strict-origin-when-cross-origin"
+  },
   crossOriginEmbedderPolicy: false
 }));
-function parseOriginSafely(value) {
-  try {
-    return new URL(value).origin.toLowerCase();
-  } catch {
-    const trimmed = value.trim().toLowerCase();
-    return trimmed ? trimmed : null;
-  }
-}
-var rawAllowedOrigins = process.env.ALLOWED_ORIGINS || "";
-var allowedOrigins = /* @__PURE__ */ new Set();
-["http://localhost:3000", "http://localhost:5173", "http://127.0.0.1:3000", "http://127.0.0.1:5173"].forEach((o) => allowedOrigins.add(o));
-if (process.env.APP_URL) {
-  const parsed = parseOriginSafely(process.env.APP_URL);
-  if (parsed) allowedOrigins.add(parsed);
-}
-if (rawAllowedOrigins) {
-  rawAllowedOrigins.split(",").forEach((item) => {
-    const parsed = parseOriginSafely(item);
-    if (parsed) allowedOrigins.add(parsed);
-  });
-}
-if (process.env.VERCEL_URL) {
-  allowedOrigins.add(`https://${process.env.VERCEL_URL.toLowerCase().trim()}`);
-}
-if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
-  allowedOrigins.add(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.toLowerCase().trim()}`);
-}
-allowedOrigins.add("https://aistudio.google.com");
+app.use((_req, res, next) => {
+  res.setHeader("Permissions-Policy", "camera=(self), microphone=(), geolocation=()");
+  next();
+});
 app.use(cors({
   origin: (origin, callback) => {
     if (!origin) return callback(null, true);
-    const normalized = origin.toLowerCase().trim();
-    if (allowedOrigins.has(normalized) || normalized.endsWith(".run.app") && (normalized.includes("ais-dev-") || normalized.includes("ais-pre-"))) {
+    if (isAllowedOrigin(origin)) {
       return callback(null, true);
     }
     return callback(null, false);
