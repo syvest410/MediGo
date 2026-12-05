@@ -27,7 +27,9 @@ export const TariffHolidayManager: React.FC = () => {
   const [simTemperatureControlled, setSimTemperatureControlled] = useState(true);
   const [simExpress, setSimExpress] = useState(false);
 
-  const updateNumber = (key: keyof BaseTariffSettings, value: string) => {
+  type NumericTariffKey = Exclude<keyof BaseTariffSettings, 'selectedState' | 'vatTreatment'>;
+
+  const updateNumber = (key: NumericTariffKey, value: string) => {
     const numeric = value.trim() === '' ? 0 : Number(value);
     if (!Number.isFinite(numeric)) return;
     setSettings(previous => ({ ...previous, [key]: numeric }));
