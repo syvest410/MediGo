@@ -183,7 +183,7 @@ app.use('/api', async (req, res, next) => {
 // Live specimen workflow remains disabled in production until operations, evidence,
 // equipment, insurance and compliance readiness are verified and explicitly approved.
 function requireLiveShipmentOperations(_req: express.Request, res: express.Response, next: express.NextFunction) {
-  if (IS_PRODUCTION_RUNTIME && process.env.MEDIGO_LIVE_SHIPMENT_OPERATIONS_ENABLED !== 'true') {
+  if (IS_PRODUCTION_RUNTIME) {
     return res.status(423).json({
       message: 'Live shipment operations are disabled until operational and compliance readiness has been independently verified.',
       code: 'LIVE_SHIPMENT_OPERATIONS_DISABLED',
@@ -1114,7 +1114,8 @@ app.post('/api/orders/:id/transition', requireLiveShipmentOperations, requireAut
       if (!existingOrder.chainOfCustodyLogs) existingOrder.chainOfCustodyLogs = [];
       existingOrder.chainOfCustodyLogs.push({
         ...context.pickupSignature,
-        id: `COC-${Date.now()}`,
+        pinCodeVerified: false,
+        id: `COC-${crypto.randomUUID()}`,
         orderId: existingOrder.id,
         timestamp: new Date().toISOString(),
         gpsLatitude: coords?.lat,
@@ -1128,7 +1129,8 @@ app.post('/api/orders/:id/transition', requireLiveShipmentOperations, requireAut
       if (!existingOrder.chainOfCustodyLogs) existingOrder.chainOfCustodyLogs = [];
       existingOrder.chainOfCustodyLogs.push({
         ...context.deliverySignature,
-        id: `COC-${Date.now()}`,
+        pinCodeVerified: false,
+        id: `COC-${crypto.randomUUID()}`,
         orderId: existingOrder.id,
         timestamp: new Date().toISOString(),
         gpsLatitude: coords?.lat,
@@ -1333,7 +1335,21 @@ app.post('/api/orders/:id/chain-of-custody', requireLiveShipmentOperations, requ
       return res.status(404).json({ message: 'Order not found' });
     }
 
-    const updated = await dbService.appendChainOfCustody(id, log as any, {
+    const serverRecordedLog = {
+      ...log,
+      id: `COC-${crypto.randomUUID()}`,
+      orderId: id,
+      timestamp: new Date().toISOString(),
+      clientRecordedAt: log.clientRecordedAt || log.timestamp || undefined,
+      serverIngestedAt: new Date().toISOString(),
+      // A caller-supplied PIN boolean/signature/GPS value is not independent verification.
+      pinCodeVerified: false,
+      gpsLatitude: undefined,
+      gpsLongitude: undefined,
+      gpsAccuracyMeters: undefined,
+      deviceId: undefined,
+    };
+    const updated = await dbService.appendChainOfCustody(id, serverRecordedLog as any, {
       orderId: id,
       actionDescription: `SIGNATURE_ACQUIRED_${log.eventType}: ${log.staffName}`,
       userId: user.id,
