@@ -1053,7 +1053,7 @@ class DatabaseService {
     };
   }
 
-  private async persistOrder(operation: 'create' | 'update', order: Order, auditLog?: AuditLog): Promise<Order> {
+  private async persistOrder(operation: 'create' | 'update', order: Order, auditLog?: AuditLog, expectedUpdatedAt?: string): Promise<Order> {
     const supabase = getSupabase();
     if (supabase) {
       const orderToSave: Order = {
@@ -1066,6 +1066,7 @@ class DatabaseService {
         p_operation: operation,
         p_order: orderToSave,
         p_audit: auditLog || null,
+        p_expected_updated_at: expectedUpdatedAt || null,
       });
       if (error || !data) {
         console.error('[Database] Atomic shipment persistence failed.', error?.code || 'NO_RESULT');
@@ -1173,9 +1174,18 @@ class DatabaseService {
     id: string,
     updatedOrder: Order,
     auditLogInput?: Partial<AuditLog> & { orderId: string; actionDescription: string },
+    expectedUpdatedAt?: string,
   ): Promise<Order> {
     if (updatedOrder.id !== id) throw new Error('Shipment ID mismatch; no update was saved.');
-    return this.persistOrder('update', updatedOrder, auditLogInput ? this.buildAuditLog(auditLogInput) : undefined);
+    if (IS_PRODUCTION_RUNTIME && (!expectedUpdatedAt || !Number.isFinite(Date.parse(expectedUpdatedAt)))) {
+      throw new Error('A valid expected shipment version is required for every production update.');
+    }
+    return this.persistOrder(
+      'update',
+      updatedOrder,
+      auditLogInput ? this.buildAuditLog(auditLogInput) : undefined,
+      expectedUpdatedAt,
+    );
   }
 
   public async getAllOrders(): Promise<Order[]> {
@@ -1189,9 +1199,11 @@ class DatabaseService {
   ): Promise<Order> {
     const order = await this.getOrderById(orderId);
     if (!order) throw new Error(`Order ${orderId} not found`);
+    const expectedUpdatedAt = order.updatedAt;
     if (!order.chainOfCustodyLogs) order.chainOfCustodyLogs = [];
     order.chainOfCustodyLogs.push(log);
-    return this.updateOrder(orderId, order, auditLog);
+    order.updatedAt = new Date().toISOString();
+    return this.updateOrder(orderId, order, auditLog, expectedUpdatedAt);
   }
 
   public async appendTemperatureReading(
@@ -1201,9 +1213,11 @@ class DatabaseService {
   ): Promise<Order> {
     const order = await this.getOrderById(orderId);
     if (!order) throw new Error(`Order ${orderId} not found`);
+    const expectedUpdatedAt = order.updatedAt;
     if (!order.telemetryLogs) order.telemetryLogs = [];
     order.telemetryLogs.push(telemetry);
-    return this.updateOrder(orderId, order, auditLog);
+    order.updatedAt = new Date().toISOString();
+    return this.updateOrder(orderId, order, auditLog, expectedUpdatedAt);
   }
 
   public async createAuditLog(log: Partial<AuditLog> & { orderId: string; actionDescription: string }): Promise<AuditLog> {
