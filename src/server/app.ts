@@ -1408,56 +1408,28 @@ app.post(['/api/v1/sync', '/api/sync', '/api/sync-offline'], requireAuth, (_req:
   });
 });
 
-// CEO Email Forwarding Configuration (ADMIN Only)
-let ceoEmailForwardingConfig = {
-  ceoEmail: 'dispatch@medigo-hessen.de',
-  ceoName: 'Katrin Weber (CEO & Dispatch Director)',
-  ccAccountingEmail: 'buchhaltung@medigo-hessen.de',
-  autoForwardCompletedOrders: true,
-  autoForwardInvoices: true,
-  attachTelemetryPdf: true,
-  attachChainOfCustodyPdf: true,
-  forwardingMode: 'INSTANT',
-  lastUpdated: new Date().toISOString(),
-};
-
-app.get('/api/ceo/email-forwarding', requireRole('ADMIN'), (req: AuthenticatedRequest, res) => {
-  res.json(ceoEmailForwardingConfig);
-});
-
-app.post('/api/ceo/email-forwarding', requireRole('ADMIN'), (req: AuthenticatedRequest, res) => {
-  const parseResult = CeoEmailForwardingSchema.safeParse(req.body);
-  if (!parseResult.success) {
-    return res.status(400).json({
-      message: 'Validation failed for email forwarding configuration payload.',
-      errors: parseResult.error.flatten(),
-    });
-  }
-
-  ceoEmailForwardingConfig = {
-    ...ceoEmailForwardingConfig,
-    ...parseResult.data,
-    lastUpdated: new Date().toISOString(),
-  };
-  res.json({ message: 'CEO Email forwarding rules updated', config: ceoEmailForwardingConfig });
-});
-
-app.post('/api/ceo/email-forwarding/test-send', requireRole('ADMIN'), (req: AuthenticatedRequest, res) => {
-  const parseResult = CeoTestSendSchema.safeParse(req.body);
-  if (!parseResult.success) {
-    return res.status(400).json({
-      message: 'Validation failed for test send payload.',
-      errors: parseResult.error.flatten(),
-    });
-  }
-
-  const { targetEmail } = parseResult.data;
-  const recipient = targetEmail || ceoEmailForwardingConfig.ceoEmail;
+// Email delivery is not configured. Do not create mock SMTP responses or in-memory delivery logs.
+app.get('/api/ceo/email-forwarding', requireRole('ADMIN'), (_req: AuthenticatedRequest, res) => {
   res.json({
-    success: true,
-    message: `Test email dispatch verified for ${recipient}`,
-    smtpResponse: '250 2.0.0 OK Message accepted for delivery',
-    sentAt: new Date().toISOString(),
+    configured: false,
+    provider: null,
+    autoForwardCompletedOrders: false,
+    autoForwardInvoices: false,
+    message: 'Email delivery is not configured. No notification emails are sent by MediGo.',
+  });
+});
+
+app.post('/api/ceo/email-forwarding', requireRole('ADMIN'), (_req: AuthenticatedRequest, res) => {
+  return res.status(503).json({
+    code: 'EMAIL_PROVIDER_NOT_CONFIGURED',
+    message: 'Email settings cannot be activated until a real mail provider and durable delivery records are implemented.',
+  });
+});
+
+app.post('/api/ceo/email-forwarding/test-send', requireRole('ADMIN'), (_req: AuthenticatedRequest, res) => {
+  return res.status(503).json({
+    code: 'EMAIL_PROVIDER_NOT_CONFIGURED',
+    message: 'No test email was sent. Configure and verify a mail provider before using email notifications.',
   });
 });
 
