@@ -564,35 +564,37 @@ class DatabaseService {
   }
 
   public async incrementTokenVersion(userId: string): Promise<number> {
-    let newVersion = 1;
-    const userIndex = this.state.users.findIndex(u => u.id === userId);
-    if (userIndex !== -1) {
-      const current = this.state.users[userIndex].tokenVersion ?? 0;
-      newVersion = current + 1;
-      this.state.users[userIndex].tokenVersion = newVersion;
-      this.saveToFile();
-    }
-
     const supabase = getSupabase();
     if (supabase) {
-      try {
-        const { data } = await supabase
-          .from('users')
-          .select('token_version')
-          .eq('id', userId)
-          .single();
-        const currentSb = data?.token_version !== undefined ? Number(data.token_version) : 0;
-        newVersion = Math.max(newVersion, currentSb + 1);
-        await supabase
-          .from('users')
-          .update({ token_version: newVersion })
-          .eq('id', userId);
-      } catch (err) {
-        console.warn('[Database] Supabase increment token_version failed:', err);
+      const { data, error } = await supabase
+        .from('users')
+        .select('token_version')
+        .eq('id', userId)
+        .maybeSingle();
+      if (error || !data) {
+        console.error('[Database] Token version lookup failed.', error?.code || 'NO_RESULT');
+        throw new Error('The account session version could not be verified.');
       }
+      const newVersion = Number(data.token_version || 0) + 1;
+      const { data: updated, error: updateError } = await supabase
+        .from('users')
+        .update({ token_version: newVersion })
+        .eq('id', userId)
+        .select('id')
+        .maybeSingle();
+      if (updateError || !updated) {
+        console.error('[Database] Token version update failed.', updateError?.code || 'NO_RESULT');
+        throw new Error('The account session version could not be saved.');
+      }
+      return newVersion;
     }
+    if (IS_PRODUCTION_RUNTIME) throw new Error('Durable server database is unavailable. Session invalidation is blocked.');
 
-    return newVersion;
+    const user = this.state.users.find(candidate => candidate.id === userId);
+    if (!user) throw new Error(`User with ID ${userId} not found.`);
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+    this.saveToFile();
+    return user.tokenVersion;
   }
 
   // ==========================================
@@ -601,296 +603,276 @@ class DatabaseService {
 
   public async getLoginAttempt(key: string): Promise<LoginAttemptRecord | null> {
     const normalizedKey = key.toLowerCase().trim();
-    if (!this.state.loginAttempts) {
-      this.state.loginAttempts = [];
-    }
-    const localRecord = this.state.loginAttempts.find(r => r.key === normalizedKey);
-
     const supabase = getSupabase();
     if (supabase) {
-      try {
-        const { data, error } = await supabase
-          .from('login_attempts')
-          .select('*')
-          .eq('key', normalizedKey)
-          .single();
-
-        if (!error && data) {
-          return {
-            id: data.id,
-            key: data.key,
-            type: data.type as 'EMAIL' | 'IP',
-            identifier: data.identifier,
-            attempts: data.attempts,
-            firstAttemptAt: data.first_attempt_at,
-            lockedUntil: data.locked_until || null,
-            lockoutDurationMinutes: data.lockout_duration_minutes || 0,
-            updatedAt: data.updated_at,
-          };
-        }
-      } catch (err) {
-        console.warn('[Database] Supabase getLoginAttempt failed, using local store:', err);
+      const { data, error } = await supabase
+        .from('login_attempts')
+        .select('*')
+        .eq('key', normalizedKey)
+        .maybeSingle();
+      if (error) {
+        console.error('[Database] Login rate-limit read failed.', error.code || 'UNKNOWN');
+        if (IS_PRODUCTION_RUNTIME) throw new Error('Login protection state could not be read from the durable database.');
+      } else if (data) {
+        return {
+          id: data.id,
+          key: data.key,
+          type: data.type as 'EMAIL' | 'IP',
+          identifier: data.identifier,
+          attempts: Number(data.attempts || 0),
+          firstAttemptAt: data.first_attempt_at,
+          lockedUntil: data.locked_until || null,
+          lockoutDurationMinutes: Number(data.lockout_duration_minutes || 0),
+          updatedAt: data.updated_at,
+        };
+      } else if (IS_PRODUCTION_RUNTIME) {
+        return null;
       }
+    } else if (IS_PRODUCTION_RUNTIME) {
+      throw new Error('Durable server database is unavailable. Login protection is blocked.');
     }
-
+    const localRecord = this.state.loginAttempts.find(record => record.key === normalizedKey);
     return localRecord ? { ...localRecord } : null;
   }
 
   public async upsertLoginAttempt(record: LoginAttemptRecord): Promise<void> {
     const normalizedKey = record.key.toLowerCase().trim();
-    if (!this.state.loginAttempts) {
-      this.state.loginAttempts = [];
-    }
-    const index = this.state.loginAttempts.findIndex(r => r.key === normalizedKey);
     const updatedRecord: LoginAttemptRecord = {
       ...record,
       key: normalizedKey,
       updatedAt: new Date().toISOString(),
     };
-
-    if (index >= 0) {
-      this.state.loginAttempts[index] = updatedRecord;
-    } else {
-      this.state.loginAttempts.push(updatedRecord);
-    }
-    this.saveToFile();
-
     const supabase = getSupabase();
     if (supabase) {
-      try {
-        await supabase.from('login_attempts').upsert({
-          id: updatedRecord.id,
-          key: updatedRecord.key,
-          type: updatedRecord.type,
-          identifier: updatedRecord.identifier,
-          attempts: updatedRecord.attempts,
-          first_attempt_at: updatedRecord.firstAttemptAt,
-          locked_until: updatedRecord.lockedUntil || null,
-          lockout_duration_minutes: updatedRecord.lockoutDurationMinutes,
-          updated_at: updatedRecord.updatedAt,
-        }, { onConflict: 'key' });
-      } catch (err) {
-        console.warn('[Database] Supabase upsertLoginAttempt failed:', err);
+      const { error } = await supabase.from('login_attempts').upsert({
+        id: updatedRecord.id,
+        key: updatedRecord.key,
+        type: updatedRecord.type,
+        identifier: updatedRecord.identifier,
+        attempts: updatedRecord.attempts,
+        first_attempt_at: updatedRecord.firstAttemptAt,
+        locked_until: updatedRecord.lockedUntil || null,
+        lockout_duration_minutes: updatedRecord.lockoutDurationMinutes,
+        updated_at: updatedRecord.updatedAt,
+      }, { onConflict: 'key' });
+      if (error) {
+        console.error('[Database] Login rate-limit write failed.', error.code || 'UNKNOWN');
+        throw new Error('Login protection state could not be saved.');
       }
+      return;
     }
+    if (IS_PRODUCTION_RUNTIME) throw new Error('Durable server database is unavailable. Login protection writes are blocked.');
+
+    const index = this.state.loginAttempts.findIndex(item => item.key === normalizedKey);
+    if (index >= 0) this.state.loginAttempts[index] = updatedRecord;
+    else this.state.loginAttempts.push(updatedRecord);
+    this.saveToFile();
   }
 
   public async clearLoginAttempt(key: string): Promise<void> {
     const normalizedKey = key.toLowerCase().trim();
-    if (!this.state.loginAttempts) {
-      this.state.loginAttempts = [];
-    }
-    this.state.loginAttempts = this.state.loginAttempts.filter(r => r.key !== normalizedKey);
-    this.saveToFile();
-
     const supabase = getSupabase();
     if (supabase) {
-      try {
-        await supabase.from('login_attempts').delete().eq('key', normalizedKey);
-      } catch (err) {
-        console.warn('[Database] Supabase clearLoginAttempt failed:', err);
+      const { error } = await supabase.from('login_attempts').delete().eq('key', normalizedKey);
+      if (error) {
+        console.error('[Database] Login rate-limit reset failed.', error.code || 'UNKNOWN');
+        throw new Error('Login protection state could not be reset.');
       }
+      return;
     }
+    if (IS_PRODUCTION_RUNTIME) throw new Error('Durable server database is unavailable. Login protection writes are blocked.');
+    this.state.loginAttempts = this.state.loginAttempts.filter(item => item.key !== normalizedKey);
+    this.saveToFile();
   }
 
   // ==========================================
-  // REFRESH TOKEN OPERATIONS (Phase 4 Sessions)
+  // REFRESH TOKEN OPERATIONS
   // ==========================================
 
   public async createRefreshToken(record: RefreshTokenRecord): Promise<RefreshTokenRecord> {
-    if (!this.state.refreshTokens) {
-      this.state.refreshTokens = [];
-    }
-    this.state.refreshTokens.push(record);
-    this.saveToFile();
-
     const supabase = getSupabase();
     if (supabase) {
-      try {
-        await supabase.from('refresh_tokens').insert({
-          id: record.id,
-          user_id: record.userId,
-          token_hash: record.tokenHash,
-          family_id: record.familyId,
-          expires_at: record.expiresAt,
-          revoked_at: record.revokedAt || null,
-          replaced_by_id: record.replacedById || null,
-          created_at: record.createdAt,
-          ip: record.ip || null,
-          user_agent: record.userAgent || null,
-        });
-      } catch (err) {
-        console.warn('[Database] Supabase create refresh token failed:', err);
+      const { error } = await supabase.from('refresh_tokens').insert({
+        id: record.id,
+        user_id: record.userId,
+        token_hash: record.tokenHash,
+        family_id: record.familyId,
+        expires_at: record.expiresAt,
+        revoked_at: record.revokedAt || null,
+        replaced_by_id: record.replacedById || null,
+        created_at: record.createdAt,
+        ip: record.ip || null,
+        user_agent: record.userAgent || null,
+      });
+      if (error) {
+        console.error('[Database] Refresh token insert failed.', error.code || 'UNKNOWN');
+        throw new Error('The secure session could not be durably created.');
       }
+      return record;
     }
-
+    if (IS_PRODUCTION_RUNTIME) throw new Error('Durable server database is unavailable. Secure session creation is blocked.');
+    this.state.refreshTokens.push(record);
+    this.saveToFile();
     return record;
   }
 
   public async findRefreshTokenByHash(tokenHash: string): Promise<RefreshTokenRecord | null> {
     const supabase = getSupabase();
     if (supabase) {
-      try {
-        const { data, error } = await supabase
-          .from('refresh_tokens')
-          .select('*')
-          .eq('token_hash', tokenHash)
-          .single();
-
-        if (!error && data) {
-          return {
-            id: data.id,
-            userId: data.user_id,
-            tokenHash: data.token_hash,
-            familyId: data.family_id,
-            expiresAt: data.expires_at,
-            revokedAt: data.revoked_at || null,
-            replacedById: data.replaced_by_id || null,
-            createdAt: data.created_at,
-            ip: data.ip || undefined,
-            userAgent: data.user_agent || undefined,
-          };
-        }
-      } catch (err) {
-        console.warn('[Database] Supabase find refresh token failed, using local store:', err);
+      const { data, error } = await supabase
+        .from('refresh_tokens')
+        .select('*')
+        .eq('token_hash', tokenHash)
+        .maybeSingle();
+      if (error) {
+        console.error('[Database] Refresh token lookup failed.', error.code || 'UNKNOWN');
+        if (IS_PRODUCTION_RUNTIME) throw new Error('The secure session could not be verified.');
+      } else if (data) {
+        return {
+          id: data.id,
+          userId: data.user_id,
+          tokenHash: data.token_hash,
+          familyId: data.family_id,
+          expiresAt: data.expires_at,
+          revokedAt: data.revoked_at || null,
+          replacedById: data.replaced_by_id || null,
+          createdAt: data.created_at,
+          ip: data.ip || undefined,
+          userAgent: data.user_agent || undefined,
+        };
+      } else if (IS_PRODUCTION_RUNTIME) {
+        return null;
       }
+    } else if (IS_PRODUCTION_RUNTIME) {
+      throw new Error('Durable server database is unavailable. Secure session verification is blocked.');
     }
-
-    if (!this.state.refreshTokens) {
-      this.state.refreshTokens = [];
-    }
-    const found = this.state.refreshTokens.find(r => r.tokenHash === tokenHash);
+    const found = this.state.refreshTokens.find(record => record.tokenHash === tokenHash);
     return found ? { ...found } : null;
   }
 
   public async revokeRefreshToken(id: string, replacedById?: string): Promise<void> {
     const nowIso = new Date().toISOString();
-    if (this.state.refreshTokens) {
-      const idx = this.state.refreshTokens.findIndex(r => r.id === id);
-      if (idx !== -1) {
-        this.state.refreshTokens[idx].revokedAt = nowIso;
-        if (replacedById) {
-          this.state.refreshTokens[idx].replacedById = replacedById;
-        }
-        this.saveToFile();
-      }
-    }
-
     const supabase = getSupabase();
     if (supabase) {
-      try {
-        const updates: any = { revoked_at: nowIso };
-        if (replacedById) {
-          updates.replaced_by_id = replacedById;
-        }
-        await supabase.from('refresh_tokens').update(updates).eq('id', id);
-      } catch (err) {
-        console.warn('[Database] Supabase revoke refresh token failed:', err);
+      const updates: Record<string, string> = { revoked_at: nowIso };
+      if (replacedById) updates.replaced_by_id = replacedById;
+      const { error } = await supabase.from('refresh_tokens').update(updates).eq('id', id);
+      if (error) {
+        console.error('[Database] Refresh token revocation failed.', error.code || 'UNKNOWN');
+        throw new Error('The secure session could not be revoked.');
       }
+      return;
+    }
+    if (IS_PRODUCTION_RUNTIME) throw new Error('Durable server database is unavailable. Session revocation is blocked.');
+    const token = this.state.refreshTokens.find(record => record.id === id);
+    if (token) {
+      token.revokedAt = nowIso;
+      if (replacedById) token.replacedById = replacedById;
+      this.saveToFile();
     }
   }
 
   public async revokeRefreshTokenFamily(familyId: string): Promise<void> {
     const nowIso = new Date().toISOString();
-    if (this.state.refreshTokens) {
-      let changed = false;
-      for (const r of this.state.refreshTokens) {
-        if (r.familyId === familyId && !r.revokedAt) {
-          r.revokedAt = nowIso;
-          changed = true;
-        }
-      }
-      if (changed) this.saveToFile();
-    }
-
     const supabase = getSupabase();
     if (supabase) {
-      try {
-        await supabase
-          .from('refresh_tokens')
-          .update({ revoked_at: nowIso })
-          .eq('family_id', familyId)
-          .is('revoked_at', null);
-      } catch (err) {
-        console.warn('[Database] Supabase revoke refresh token family failed:', err);
+      const { error } = await supabase.from('refresh_tokens')
+        .update({ revoked_at: nowIso })
+        .eq('family_id', familyId)
+        .is('revoked_at', null);
+      if (error) {
+        console.error('[Database] Refresh token family revocation failed.', error.code || 'UNKNOWN');
+        throw new Error('The secure session family could not be revoked.');
+      }
+      return;
+    }
+    if (IS_PRODUCTION_RUNTIME) throw new Error('Durable server database is unavailable. Session revocation is blocked.');
+    let changed = false;
+    for (const token of this.state.refreshTokens) {
+      if (token.familyId === familyId && !token.revokedAt) {
+        token.revokedAt = nowIso;
+        changed = true;
       }
     }
+    if (changed) this.saveToFile();
   }
 
   public async revokeAllUserRefreshTokens(userId: string): Promise<void> {
     const nowIso = new Date().toISOString();
-    if (this.state.refreshTokens) {
-      let changed = false;
-      for (const r of this.state.refreshTokens) {
-        if (r.userId === userId && !r.revokedAt) {
-          r.revokedAt = nowIso;
-          changed = true;
-        }
-      }
-      if (changed) this.saveToFile();
-    }
-
     const supabase = getSupabase();
     if (supabase) {
-      try {
-        await supabase
-          .from('refresh_tokens')
-          .update({ revoked_at: nowIso })
-          .eq('user_id', userId)
-          .is('revoked_at', null);
-      } catch (err) {
-        console.warn('[Database] Supabase revoke all user refresh tokens failed:', err);
+      const { error } = await supabase.from('refresh_tokens')
+        .update({ revoked_at: nowIso })
+        .eq('user_id', userId)
+        .is('revoked_at', null);
+      if (error) {
+        console.error('[Database] User refresh token revocation failed.', error.code || 'UNKNOWN');
+        throw new Error('The user sessions could not be revoked.');
+      }
+      return;
+    }
+    if (IS_PRODUCTION_RUNTIME) throw new Error('Durable server database is unavailable. Session revocation is blocked.');
+    let changed = false;
+    for (const token of this.state.refreshTokens) {
+      if (token.userId === userId && !token.revokedAt) {
+        token.revokedAt = nowIso;
+        changed = true;
       }
     }
+    if (changed) this.saveToFile();
   }
 
   public async cleanupExpiredRefreshTokens(): Promise<number> {
-    const nowMs = Date.now();
-    let cleaned = 0;
-    if (this.state.refreshTokens) {
-      const initialCount = this.state.refreshTokens.length;
-      this.state.refreshTokens = this.state.refreshTokens.filter(r => new Date(r.expiresAt).getTime() > nowMs);
-      cleaned = initialCount - this.state.refreshTokens.length;
-      if (cleaned > 0) this.saveToFile();
-    }
-
+    const nowIso = new Date().toISOString();
     const supabase = getSupabase();
     if (supabase) {
-      try {
-        await supabase
-          .from('refresh_tokens')
-          .delete()
-          .lt('expires_at', new Date(nowMs).toISOString());
-      } catch (err) {
-        console.warn('[Database] Supabase cleanup expired refresh tokens failed:', err);
+      const { data, error } = await supabase.from('refresh_tokens')
+        .delete()
+        .lt('expires_at', nowIso)
+        .select('id');
+      if (error) {
+        console.error('[Database] Expired refresh token cleanup failed.', error.code || 'UNKNOWN');
+        if (IS_PRODUCTION_RUNTIME) throw new Error('Expired sessions could not be cleaned from the durable database.');
+        return 0;
       }
+      return data?.length || 0;
     }
-
-    return cleaned;
+    if (IS_PRODUCTION_RUNTIME) throw new Error('Durable server database is unavailable. Session cleanup is blocked.');
+    const before = this.state.refreshTokens.length;
+    this.state.refreshTokens = this.state.refreshTokens.filter(token => new Date(token.expiresAt).getTime() > Date.now());
+    const removed = before - this.state.refreshTokens.length;
+    if (removed > 0) this.saveToFile();
+    return removed;
   }
 
   public async deleteUser(id: string): Promise<boolean> {
-    const userIndex = this.state.users.findIndex(u => u.id === id);
-    if (userIndex === -1) return false;
+    const supabase = getSupabase();
+    let user: User | null = null;
+    if (supabase) {
+      user = await this.getUserById(id);
+    } else {
+      if (IS_PRODUCTION_RUNTIME) throw new Error('Durable server database is unavailable. User deletion is blocked.');
+      user = this.state.users.find(candidate => candidate.id === id) || null;
+    }
+    if (!user) return false;
 
-    // Prevent deleting master admin
-    if (this.state.users[userIndex].email.toLowerCase() === 'nsansvester89@gmail.com') {
+    // Protect the primary administrator account.
+    if (user.email.toLowerCase() === 'nsansvester89@gmail.com') {
       throw new Error('Master Administrator account cannot be deleted.');
     }
 
-    this.state.users.splice(userIndex, 1);
     await this.revokeAllUserRefreshTokens(id);
-    this.saveToFile();
-
-    const supabase = getSupabase();
     if (supabase) {
-      try {
-        await supabase.from('users').delete().eq('id', id);
-      } catch (err) {
-        console.warn('[Supabase] Error deleting user:', err);
+      const { data, error } = await supabase.from('users').delete().eq('id', id).select('id').maybeSingle();
+      if (error) {
+        console.error('[Database] User delete failed.', error.code || 'UNKNOWN');
+        throw new Error('The user account could not be durably deleted.');
       }
+      return Boolean(data);
     }
 
+    this.state.users = this.state.users.filter(candidate => candidate.id !== id);
+    this.saveToFile();
     return true;
   }
 
