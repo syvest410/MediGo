@@ -1,7 +1,7 @@
 -- ====================================================================
--- MediGo v3 Architecture - Non-Destructive Supabase PostgreSQL Schema
--- Compliance: ApBetrO § 17, ADR P650, GDPR Art. 9/28, eIDAS Cryptography
--- NOTE: Safe & Non-Destructive. Preserves all existing tables and data.
+-- MediGo pre-launch PostgreSQL schema
+-- This schema provides storage only; it is not proof of ADR/P650, GDPR, ApBetrO or eIDAS compliance.
+-- Non-destructive table creation and additive column updates; review before applying to an existing project.
 -- ====================================================================
 
 -- 1. Create Organizations Table (Polymorphic Organization Schema)
@@ -24,22 +24,20 @@ CREATE TABLE IF NOT EXISTS public.organizations (
 CREATE INDEX IF NOT EXISTS idx_organizations_type ON public.organizations(type);
 CREATE INDEX IF NOT EXISTS idx_organizations_city ON public.organizations(city);
 
--- 2. Create Retention Policies Table (GDPR Art. 9 / ApBetrO § 17 Legal Basis)
+-- 2. Retention Policies Table
+-- Retention is purpose- and record-category-specific. No generic legal period is preselected.
 CREATE TABLE IF NOT EXISTS public.retention_policies (
   id TEXT PRIMARY KEY,
   code TEXT UNIQUE NOT NULL,
   name TEXT NOT NULL,
-  retention_period_days INT DEFAULT 1825 NOT NULL, -- 5 Years
+  retention_period_days INT NOT NULL,
   legal_basis TEXT NOT NULL,
   anonymize_instead_of_delete BOOLEAN DEFAULT TRUE NOT NULL,
   created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
 
-INSERT INTO public.retention_policies (id, code, name, retention_period_days, legal_basis, anonymize_instead_of_delete)
-VALUES
-  ('RET-APBETRO-5Y', 'APBETRO_SEC17_5YR', 'ApBetrO § 17 Statutory 5-Year Documentation', 1825, 'ApBetrO § 17 Abs. 2 / DSGVO Art. 6 Abs. 1 lit. c', TRUE),
-  ('RET-GDPR-ART9-ANON', 'GDPR_ART9_ANONYMIZED', 'GDPR Art. 9 Health Data Pseudonymization', 365, 'DSGVO Art. 9 Abs. 2 lit. h / BDSG § 22', TRUE)
-ON CONFLICT (code) DO NOTHING;
+-- Existing retention policies are preserved. Configure each policy only after a record-category legal review.
+ALTER TABLE public.retention_policies ALTER COLUMN retention_period_days DROP DEFAULT;
 
 -- 3. Update Users Table (Preserving all existing records while adding v3 fields)
 CREATE TABLE IF NOT EXISTS public.users (
@@ -201,28 +199,8 @@ BEGIN
   END IF;
 END $$;
 
--- 7. Seed Standard Organizations (Hessen Region Hubs) if not already present
-INSERT INTO public.organizations (id, name, type, contract_number, address_street, postal_code, city, state, contact_phone, contact_email)
-VALUES
-  ('ORG-UKF-01', 'Universitätsklinikum Frankfurt am Main', 'HOSPITAL', 'CTR-2026-UKF-HE-01', 'Theodor-Stern-Kai 7', '60590', 'Frankfurt am Main', 'HE', '+49 69 6301 0', 'probeneingang@kgu.de'),
-  ('ORG-SYNLAB-01', 'Biosammlungszentrum Hessen - Synlab MVZ', 'LABORATORY', 'CTR-2026-SYNLAB-04', 'Paul-Ehrlich-Straße 51', '60596', 'Frankfurt am Main', 'HE', '+49 69 7000 88', 'empfang@synlab-hessen.de'),
-  ('ORG-UKGM-01', 'Universitätsklinikum Gießen und Marburg', 'HOSPITAL', 'CTR-2026-UKGM-02', 'Baldingerstraße', '35043', 'Marburg', 'HE', '+49 6421 5860', 'dispatch@ukgm.de'),
-  ('ORG-MEDIGO-HQ', 'MediGo Hessen Zentrale & Leitstand', 'CLINIC', 'CTR-MEDIGO-INTERNAL', 'Kaiser-Friedrich-Ring 98', '65185', 'Wiesbaden', 'HE', '+49 611 9882 100', 'dispatch@medigo-hessen.de')
-ON CONFLICT (id) DO NOTHING;
-
--- Backfill existing sample users with organization_id where matching
-UPDATE public.users 
-SET organization_id = 'ORG-UKF-01' 
-WHERE email = 'probeneingang@kgu.de' AND organization_id IS NULL;
-
-UPDATE public.users 
-SET organization_id = 'ORG-SYNLAB-01' 
-WHERE email = 'empfang@synlab-hessen.de' AND organization_id IS NULL;
-
-UPDATE public.users 
-SET organization_id = 'ORG-MEDIGO-HQ' 
-WHERE (email = 'dispatch@medigo-hessen.de' OR email = 'nsansvester89@gmail.com') AND organization_id IS NULL;
-
+-- No healthcare organizations, contacts, contracts or test users are inserted by this schema.
+-- Register only facilities that have actually agreed to a pilot and whose details are verified.
 
 -- ====================================================================
 -- Durable shipment persistence
