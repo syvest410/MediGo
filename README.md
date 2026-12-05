@@ -8,11 +8,11 @@ The initial product scope is a controlled business-to-business pilot. Patient-fa
 
 ## Architecture & Technology Stack
 
-- **Backend**: Express.js (Node.js runtime) with strict TypeScript, Helmet, cookie-based session management, and Zod input validation.
+- **Backend**: Express.js (Node.js runtime) with Helmet, cookie-based session management, and Zod input validation.
 - **Frontend**: React 19 + Vite SPA, Tailwind CSS, Lucide icons, motion animations.
-- **Persistence**: Supabase PostgreSQL with Row Level Security (RLS) policies and Prisma ORM client generator.
+- **Persistence**: Supabase PostgreSQL as the authoritative production store; the server uses a server-only service credential and transactional SQL functions for shipment and audit writes.
 - **Authentication**: Zero-trust in-memory JWT access tokens (15-min lifespan) paired with HTTP-only, SameSite=Strict rotating refresh tokens (7-day lifespan) with automatic replay detection.
-- **Offline Resilience**: Dedicated service worker and offline sync queue allowing couriers to scan barcodes, capture digital signatures, and record pre-trip checks without active network coverage.
+- **Offline custody replay**: Disabled. Legacy browser-queued entries are not automatically replayed; device attestation and conflict reconciliation are not yet implemented.
 
 ---
 
@@ -67,7 +67,7 @@ The script refuses to run when an administrator already exists. The initial acco
 
 ### 6. Production shipment status
 
-Production shipment creation, transition, custody, pre-trip and temperature endpoints are intentionally locked. They remain unavailable until the real-world operating model, carrier and sender responsibilities, insurance, transport procedures, sensor evidence and applicable legal controls have been independently reviewed. A database connection alone does not authorise real specimen transport. Do not enable live transport by adding an environment variable.
+Production shipment creation, transition, custody, pre-trip and temperature endpoints are intentionally locked. They remain unavailable in production until the real-world operating model, carrier and sender responsibilities, insurance, transport procedures, sensor evidence and applicable legal controls have been independently reviewed and the code is explicitly changed through a reviewed release. A database connection alone does not authorise real specimen transport.
 
 ### 5. Running the Application
 ```bash
