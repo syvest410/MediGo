@@ -1,6 +1,8 @@
-# MediGo - German UN 3373 Medical Courier Logistics Platform
+# MediGo — Pre-launch Medical Logistics Pilot (Wiesbaden, Hessen)
 
-MediGo is a security-hardened logistics and chain-of-custody platform engineered for Category B biological substance transport (UN 3373 ADR compliance) and protected health diagnostic data under European GDPR Article 9 regulations.
+MediGo is an early-stage software prototype for planning a one-person, regional B2B medical-logistics pilot based in Wiesbaden, Germany. It is **not currently evidence of an operating courier service, ADR authorisation, UN 3373/P650 compliance, validated cold-chain monitoring, or GDPR compliance**. Do not use this repository to accept, dispatch, track, or document real specimens until the production data store, identity controls, device evidence, transport procedures, insurance, and legal requirements have been independently implemented and verified.
+
+The initial product scope is a controlled business-to-business pilot. Patient-facing tracking, automatic custody-event replay, simulated telemetry, and claims of certified transport capability are not launch features.
 
 ---
 
