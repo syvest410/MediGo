@@ -6,6 +6,30 @@ The initial product scope is a controlled business-to-business pilot. Patient-fa
 
 ---
 
+## Company profile, legal pages and pricing status
+
+- `src/config/company.ts` is the single source for the real operator identity, business address and contact information. The actual operator name, legal form, registered office, contact details, tax status and any applicable registrations must be supplied from genuine business records. Wiesbaden is the planned pilot base, not an assumed registered address.
+- The Impressum and privacy page are visibly marked as drafts. They are not a completed notice and must not be presented as legal compliance. For businesslike digital services, § 5 DDG requires the applicable provider details, including the actual name, establishment address and electronic contact details; extra fields apply only where relevant.
+- The privacy draft does not claim that processor agreements, data locations, transfer safeguards, retention schedules or a GDPR legal basis have been verified. Confirm the actual deployment project, regions, subprocessors, logs, backups and contracts before accepting personal or health data.
+- The client portal has no invented facilities, active contracts, sample invoices or live order acceptance. No customer prices are contractually active.
+
+### Internal Wiesbaden pilot pricing model
+
+The tariff calculator is a **cost-plus planning tool**, not a public tariff or binding quotation. It estimates a single direct B2B run from:
+- total vehicle kilometres, including empty return/repositioning;
+- total working time, including driving, pickup, waiting, handover and job-related admin;
+- owner labour allocation, vehicle cost per kilometre, allocated monthly overhead, supplies and optional temperature-control allowance;
+- risk reserve, target gross margin, minimum net price, and commercial express/weekend/holiday markups.
+
+The code defaults are illustrative starting assumptions only: €35/hour owner labour allocation, €0.50/km vehicle running cost, €600 monthly fixed overhead, 40 billable jobs/month, €6 supplies/handling per job, €8 temperature-control allowance (when selected), 10% risk reserve, 15% target gross margin and a €75 net minimum charge. Replace these with actual cost quotes and observed pilot-route data before using them for any customer proposal. Markups are commercial assumptions, not statutory entitlements.
+
+The public market references are not directly comparable because services, vehicle class, response times, temperature control and route structure differ. One local courier publishes Wiesbaden-origin direct-run prices (including roughly €155 net for a 12 km Taunusstein route and roughly €157 net for a 14 km Mainz route, standard service without weekend or extras; page dated 26 September 2026). A specialist laboratory-probe courier in Kronberg instead requests route details to prepare a quote, without publishing a fixed price. These references are context only, not a price recommendation or proof of demand:
+- Wanderfalke Kurier: https://wanderfalke-kurier.de/kurierdienst/wiesbaden
+- KurierPoint – Proben-Transporte: https://www.kurierpoint.de/dienstleistunge/proben-transporte
+- Logisticoo – Medizintransport: https://www.logisticoo.com/transportloesungen/medizintransport
+
+VAT is deliberately `UNCONFIRMED` in the calculator. Do not issue gross prices or invoices until the business's actual VAT treatment is confirmed. Standard taxable supplies are generally subject to 19% under § 12 UStG; the small-business scheme in § 19 UStG has separate turnover conditions and different invoice treatment. Confirm eligibility and invoice wording with a tax adviser.
+
 ## Architecture & Technology Stack
 
 - **Backend**: Express.js (Node.js runtime) with Helmet, cookie-based session management, and Zod input validation.
