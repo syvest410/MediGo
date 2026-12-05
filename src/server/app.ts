@@ -173,6 +173,23 @@ app.get('/api/db/status', optionalAuth, async (req: AuthenticatedRequest, res) =
       return res.json(status);
     }
 
+    if (IS_PRODUCTION_RUNTIME && process.env.MEDIGO_EXISTING_DATA_REVIEWED === 'true') {
+      const status = await verifySupabaseTables();
+      const available = status.configured && status.connected && status.tablesExist;
+      return res.json({
+        provider: available ? 'supabase' : 'unavailable',
+        supabaseConfigured: status.configured,
+        supabaseConnected: status.connected,
+        tablesCreated: status.tablesExist,
+        existingDataReviewed: true,
+        userCount: 0,
+        orderCount: 0,
+        message: available
+          ? 'Database is ready. Sign-in is available to accounts provisioned by the administrator.'
+          : status.errorMessage || 'The durable server database is unavailable.',
+      });
+    }
+
     return res.json({ ok: true });
   } catch {
     return res.json({ ok: true });
