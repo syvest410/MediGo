@@ -916,7 +916,7 @@ function checkTrackingRateLimit(ip: string): boolean {
 }
 
 // GET Public Tracking Milestones (External/Unauthenticated Inquiry - Zero medical details leaked)
-app.get('/api/orders/track/:trackingNumber', async (req, res) => {
+app.get('/api/orders/track/:trackingNumber', requireLiveShipmentOperations, async (req, res) => {
   try {
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkTrackingRateLimit(clientIp)) {
@@ -1304,7 +1304,13 @@ app.post('/api/orders/:id/pre-trip-check', requireLiveShipmentOperations, requir
         message: 'Pre-trip checklist failed. Biological transport vehicle not approved for departure.',
       });
     }
+    if (order.status !== 'SCHEDULED') {
+      return res.status(409).json({
+        message: 'A pre-trip check can only be recorded for a scheduled shipment.',
+      });
+    }
 
+    const previousStatus = order.status;
     const previousUpdatedAt = order.updatedAt;
     order.preTripCheck = checkData as any;
     order.status = 'PRE_TRIP_CHECK';
@@ -1312,7 +1318,7 @@ app.post('/api/orders/:id/pre-trip-check', requireLiveShipmentOperations, requir
 
     const updated = await dbService.updateOrder(id, order, {
       orderId: id,
-      previousState: 'SCHEDULED',
+      previousState: previousStatus,
       newState: 'PRE_TRIP_CHECK',
       actionDescription: `PRE_TRIP_CHECK_COMPLETED: Vehicle ${checkData.vehicleRegNumber}`,
       userId: user.id,
