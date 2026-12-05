@@ -1,16 +1,14 @@
 import React from 'react';
 import { Order, TemperatureTelemetry, TRANSPORT_TEMP_RANGES, getTransportTempRange } from '../../types';
-import { Thermometer, AlertTriangle, Flame, Bell } from 'lucide-react';
+import { Thermometer, AlertTriangle, Bell } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 
 interface TemperatureAlertsPanelProps {
   orders: Order[];
-  onSimulateSpike: (order: Order) => void;
 }
 
 export const TemperatureAlertsPanel: React.FC<TemperatureAlertsPanelProps> = ({
   orders,
-  onSimulateSpike,
 }) => {
   const { language, t } = useLanguage();
   const isDe = language === 'de';
@@ -40,13 +38,13 @@ export const TemperatureAlertsPanel: React.FC<TemperatureAlertsPanelProps> = ({
               {isDe ? 'Temperatur-Telemetrie & Schwellenwert-Überwachung' : 'Thermal Telemetry & Threshold Breach Monitor'}
             </h3>
             <p className="text-xs text-slate-400">
-              {isDe ? 'UN 3373 Kühlketten- & Raumtemperatur-Sicherheitsregeln in Echtzeit' : 'UN 3373 Cold-Chain & Ambient Real-Time Safety Rules'}
+              {isDe ? 'Anzeige ausschließlich tatsächlich erfasster Sensordaten' : 'Displays recorded sensor data only'}
             </p>
           </div>
         </div>
 
         <span className="bg-slate-800 text-slate-300 border border-slate-700 px-2.5 py-1 rounded-md text-xs font-mono font-semibold">
-          {isDe ? 'Taktung: Alle 4s' : 'Pulse: Every 4s'}
+          {isDe ? 'Keine Simulation' : 'No simulation'}
         </span>
       </div>
 
@@ -77,7 +75,7 @@ export const TemperatureAlertsPanel: React.FC<TemperatureAlertsPanelProps> = ({
                 <span className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
                   isBreach ? 'bg-rose-900 text-rose-200 border-rose-500' : 'bg-emerald-950 text-emerald-300 border-emerald-700'
                 }`}>
-                  {isBreach ? (isDe ? '⚠️ TEMPERATUR-ALARM' : '⚠️ BREACH ALERT') : (isDe ? '✓ TEMPERATUR OK' : '✓ TEMPERATURE OK')}
+                  {isBreach ? (isDe ? '⚠️ GRENZWERTVERLETZUNG' : '⚠️ THRESHOLD BREACH') : (latestTel ? (isDe ? 'MESSWERT ERFASST' : 'READING RECORDED') : (isDe ? 'KEIN SENSORNACHWEIS' : 'NO SENSOR EVIDENCE'))}
                 </span>
               </div>
 
@@ -98,16 +96,8 @@ export const TemperatureAlertsPanel: React.FC<TemperatureAlertsPanelProps> = ({
                 </div>
               </div>
 
-              {/* Actions & Spike Simulator Button */}
-              <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs">
-                <span className="text-slate-400 text-[11px]">{t(`status.${ord.status}`)}</span>
-                <button
-                  onClick={() => onSimulateSpike(ord)}
-                  className="bg-slate-800 hover:bg-rose-900 text-slate-300 hover:text-rose-200 border border-slate-700 hover:border-rose-600 px-2 py-1 rounded text-[11px] font-medium flex items-center space-x-1 transition-all"
-                >
-                  <Flame className="w-3 h-3 text-amber-400" />
-                  <span>{isDe ? 'Temperatur-Spitze simulieren' : 'Simulate Temp Spike'}</span>
-                </button>
+              <div className="pt-2 border-t border-slate-800/80 text-xs text-slate-400">
+                {t(`status.${ord.status}`)}
               </div>
 
             </div>
@@ -129,8 +119,8 @@ export const TemperatureAlertsPanel: React.FC<TemperatureAlertsPanelProps> = ({
         {allTelemetryWithBreaches.length === 0 ? (
           <p className="text-slate-500 text-xs italic py-2">
             {isDe
-              ? 'Keine Temperaturüberschreitungen verzeichnet. Alle Kühl- und Raumtemperaturbehälter entsprechen den geforderten ADR P650 Spezifikationen.'
-              : 'No temperature threshold breaches recorded. All cold-chain and ambient packages maintained inside required ADR packaging specifications.'}
+              ? 'Keine Grenzwertverletzung in den vorhandenen Messdaten erfasst. Ohne authentifizierte Sensordaten ist dies keine Bestätigung der Temperaturkonformität.'
+              : 'No threshold breach appears in the available readings. Without authenticated sensor data, this does not confirm temperature compliance.'}
           </p>
         ) : (
           <div className="max-h-40 overflow-y-auto space-y-1.5 text-xs font-mono">
