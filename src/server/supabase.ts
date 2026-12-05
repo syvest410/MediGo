@@ -84,6 +84,9 @@ export interface SupabaseDetailedStatus {
   errorMessage?: string;
 }
 
+let readinessCache: { fingerprint: string; expiresAt: number; status: SupabaseDetailedStatus } | null = null;
+const READINESS_CACHE_MS = 5000;
+
 const REQUIRED_TABLES = [
   'users',
   'orders',
@@ -103,6 +106,11 @@ export async function verifySupabaseTables(): Promise<SupabaseDetailedStatus> {
       missingTables: [...REQUIRED_TABLES],
       errorMessage: 'A SUPABASE_URL and server-only SUPABASE_SERVICE_ROLE_KEY are required.',
     };
+  }
+
+  const fingerprint = `${url}:${key}`;
+  if (readinessCache && readinessCache.fingerprint === fingerprint && readinessCache.expiresAt > Date.now()) {
+    return readinessCache.status;
   }
 
   const client = getSupabase();
@@ -143,8 +151,19 @@ export async function verifySupabaseTables(): Promise<SupabaseDetailedStatus> {
     }
   }
 
+  // Confirm the migration RPCs used for transaction-safe shipment persistence are installed.
+  try {
+    const { data: healthData, error: healthError } = await client.rpc('medigo_database_health');
+    if (healthError || healthData !== true) {
+      failures.push('database readiness RPC');
+    }
+  } catch {
+    connected = false;
+    failures.push('database readiness RPC');
+  }
+
   const tablesExist = missingTables.length === 0 && failures.length === 0;
-  return {
+  const status: SupabaseDetailedStatus = {
     configured: true,
     connected,
     url,
@@ -154,8 +173,14 @@ export async function verifySupabaseTables(): Promise<SupabaseDetailedStatus> {
       ? undefined
       : missingTables.length > 0
         ? `Required database tables are missing: ${missingTables.join(', ')}.`
-        : 'One or more required database tables could not be queried with the server credential.',
+        : 'One or more required database tables or server RPC functions could not be queried with the server credential.',
   };
+  if (tablesExist) {
+    readinessCache = { fingerprint, expiresAt: Date.now() + READINESS_CACHE_MS, status };
+  } else {
+    readinessCache = null;
+  }
+  return status;
 }
 
 export function checkSupabaseStatus(): {
