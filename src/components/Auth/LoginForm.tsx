@@ -48,7 +48,11 @@ export const LoginForm: React.FC<LoginFormProps> = ({
 
     if (!result.success) {
       setError(result.error || (isDe ? 'Authentifizierung fehlgeschlagen. Bitte Zugangsdaten prüfen.' : 'Authentication failed. Please check your credentials.'));
+      return;
     }
+
+    onNavigate('/');
+
   };
 
   return (
