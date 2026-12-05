@@ -139,22 +139,44 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
     }
   };
 
+  const [selectedOrganizationId, setSelectedOrganizationId] = useState('');
+
   const handleRoleChange = (newRole: Role) => {
     setRole(newRole);
-    if (newRole === 'CLIENT_CLINIC') {
-      setFacilityType('CLINIC');
-      if (!contractNumber) setContractNumber(`CTR-2026-CLN-${Math.floor(100 + Math.random() * 900)}`);
-    } else if (newRole === 'LAB_STAFF') {
-      setFacilityType('LABORATORY');
-      if (!contractNumber) setContractNumber(`CTR-2026-LAB-${Math.floor(100 + Math.random() * 900)}`);
-    } else if (newRole === 'DRIVER') {
-      setFacilityType('COURIER');
+    setSelectedOrganizationId('');
+    setOrganization('');
+    setContractNumber('');
+    setFacilityAddress('');
+    setVehicleRegNumber('');
+    if (newRole === 'CLIENT_CLINIC') setFacilityType('CLINIC');
+    else if (newRole === 'LAB_STAFF') setFacilityType('LABORATORY');
+    else if (newRole === 'DRIVER') setFacilityType('COURIER');
+    else setFacilityType('HQ');
+  };
+
+  const eligibleFacilities = organizations.filter(org =>
+    org.active !== false &&
+    Boolean(org.contractNumber) &&
+    (role === 'LAB_STAFF'
+      ? org.type === 'LABORATORY'
+      : role === 'CLIENT_CLINIC'
+        ? org.type === 'CLINIC' || org.type === 'HOSPITAL'
+        : false)
+  );
+
+  const selectFacility = (id: string) => {
+    setSelectedOrganizationId(id);
+    const facility = organizations.find(org => org.id === id);
+    if (!facility) {
+      setOrganization('');
       setContractNumber('');
-      if (!vehicleRegNumber) setVehicleRegNumber('WI-MG ' + Math.floor(1000 + Math.random() * 9000));
-    } else {
-      setFacilityType('HQ');
-      setContractNumber('');
+      setSelectedOrganizationId('');
+      setFacilityAddress('');
+      return;
     }
+    setOrganization(facility.name);
+    setContractNumber(facility.contractNumber || '');
+    setFacilityAddress([facility.addressStreet, facility.postalCode, facility.city].filter(Boolean).join(', '));
   };
 
   const handleCreateUser = async (e: React.FormEvent) => {
@@ -168,8 +190,10 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
     }
 
     // Validate contract number requirement
-    if ((role === 'CLIENT_CLINIC' || role === 'LAB_STAFF') && !contractNumber.trim()) {
-      setErrorMsg('Contract Number is strictly mandatory for Clinics and Laboratories.');
+    if ((role === 'CLIENT_CLINIC' || role === 'LAB_STAFF') && (!selectedOrganizationId || !contractNumber.trim())) {
+      setErrorMsg(isDe
+        ? 'Bitte zuerst eine aktive Einrichtung mit einer echten Vertragsreferenz auswählen.'
+        : 'Select an active facility with its real agreement reference first.');
       return;
     }
 
@@ -191,6 +215,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
           role,
           phone: phone.trim(),
           organization: organization.trim(),
+          organizationId: selectedOrganizationId || undefined,
           contractNumber: contractNumber.trim(),
           facilityType,
           facilityAddress: facilityAddress.trim(),
@@ -282,7 +307,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
 
   const copyCredentialsToClipboard = () => {
     if (!createdCredentials) return;
-    const text = `--- BioDispatch MediGo Access Credentials ---
+    const text = `--- MediGo Access Credentials ---
 Name: ${createdCredentials.name}
 Role: ${createdCredentials.role}
 Email: ${createdCredentials.email}
@@ -498,7 +523,7 @@ Login URL: ${window.location.origin}`;
                               )}
                             </td>
                             <td className="p-3">
-                              <div className="text-slate-300 truncate max-w-[180px]">{u.organization || 'MediGo Hessen'}</div>
+                              <div className="text-slate-300 truncate max-w-[180px]">{u.organization || '—'}</div>
                               {u.phone && <div className="text-[10px] text-slate-500 font-mono">{u.phone}</div>}
                             </td>
                             <td className="p-3 text-center">
@@ -514,11 +539,11 @@ Login URL: ${window.location.origin}`;
                               </button>
                             </td>
                             <td className="p-3 text-right">
-                              {u.email.toLowerCase() !== 'nsansvester89@gmail.com' ? (
+                              {u.id !== currentUser?.id ? (
                                 <button
                                   onClick={() => handleDeleteUser(u.id)}
                                   className="text-slate-500 hover:text-rose-400 p-1 rounded hover:bg-rose-950/40 transition-colors"
-                                  title="Delete user"
+                                  title={isDe ? 'Benutzerkonto löschen' : 'Delete user'}
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
