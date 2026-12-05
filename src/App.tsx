@@ -21,7 +21,6 @@ import { ClientPortal } from './components/ClientPortal/ClientPortal';
 import { LegalComplianceCenter } from './components/Compliance/LegalComplianceCenter';
 import { PatientTrackingView } from './components/PatientPortal/PatientTrackingView';
 import { TemperatureSensorGuideModal } from './components/TemperatureSensorGuideModal';
-import { MobileInstallGuideModal } from './components/MobileInstallGuideModal';
 import { LoginPortalModal } from './components/Auth/LoginPortalModal';
 import { HomePageLanding } from './components/Auth/HomePageLanding';
 import { UnauthorizedShield } from './components/Security/UnauthorizedShield';
@@ -67,7 +66,6 @@ export default function App() {
   const [pendingCount, setPendingCount] = useState<number>(offlineQueue.getPendingCount());
   const [activeBreachesCount, setActiveBreachesCount] = useState<number>(0);
   const [isTempGuideOpen, setIsTempGuideOpen] = useState<boolean>(false);
-  const [isMobileInstallOpen, setIsMobileInstallOpen] = useState<boolean>(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(false);
   const [isUserManagementOpen, setIsUserManagementOpen] = useState<boolean>(false);
   const [isSecurityModalOpen, setIsSecurityModalOpen] = useState<boolean>(false);
@@ -327,14 +325,9 @@ export default function App() {
           onLogin={(user, initialViewMode) => {
             if (initialViewMode) setViewMode(initialViewMode);
           }}
-          onOpenMobileInstall={() => setIsMobileInstallOpen(true)}
-          isNightShift={isNightShift}
+            isNightShift={isNightShift}
           onToggleNightShift={handleToggleNightShift}
           onNavigate={navigateTo}
-        />
-        <MobileInstallGuideModal
-          isOpen={isMobileInstallOpen}
-          onClose={() => setIsMobileInstallOpen(false)}
         />
       </>
     );
