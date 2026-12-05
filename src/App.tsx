@@ -592,10 +592,7 @@ export default function App() {
             )}
 
             {dashboardTab === 'TELEMETRY' && (
-              <TemperatureAlertsPanel
-                orders={orders}
-                onSimulateSpike={handleSimulateSpike}
-              />
+              <TemperatureAlertsPanel orders={orders} />
             )}
 
             {dashboardTab === 'AUDIT' && (
