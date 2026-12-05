@@ -11,7 +11,7 @@ The initial product scope is a controlled business-to-business pilot. Patient-fa
 - **Backend**: Express.js (Node.js runtime) with Helmet, cookie-based session management, and Zod input validation.
 - **Frontend**: React 19 + Vite SPA, Tailwind CSS, Lucide icons, motion animations.
 - **Persistence**: Supabase PostgreSQL as the authoritative production store; the server uses a server-only service credential and transactional SQL functions for shipment and audit writes.
-- **Authentication**: Zero-trust in-memory JWT access tokens (15-min lifespan) paired with HTTP-only, SameSite=Strict rotating refresh tokens (7-day lifespan) with automatic replay detection.
+- **Authentication**: Short-lived JWT access tokens held in client memory, paired with HTTP-only, SameSite=Strict rotating refresh-token cookies.
 - **Offline custody replay**: Disabled. Legacy browser-queued entries are not automatically replayed; device attestation and conflict reconciliation are not yet implemented.
 
 ---
@@ -52,13 +52,7 @@ To initialize the database schema in Supabase Postgres:
    ```bash
    npx prisma generate
    ```
-
-
-2. Run Prisma client generation:
-   ```bash
-   npx prisma generate
-   ```
-
+\n
 ### 5. One-time First Administrator Setup
 
 The production database is intentionally not seeded with fictional users, clinics, laboratories or orders. After applying `supabase-schema.sql` and configuring `SUPABASE_URL` plus a server-only `SUPABASE_SERVICE_ROLE_KEY`, create the first administrator from a trusted local shell:
@@ -76,7 +70,7 @@ The script refuses to run when an administrator already exists. The initial acco
 
 Production shipment creation, transition, custody, pre-trip and temperature endpoints are intentionally locked. They remain unavailable in production until the real-world operating model, carrier and sender responsibilities, insurance, transport procedures, sensor evidence and applicable legal controls have been independently reviewed and the code is explicitly changed through a reviewed release. A database connection alone does not authorise real specimen transport.
 
-### 5. Running the Application
+### 7. Running the Application
 ```bash
 # Start development server (Express backend + Vite frontend)
 npm run dev
@@ -91,7 +85,7 @@ npm run build
 npm start
 ```
 
-### 7. Running Security & Regression Test Suites
+### 8. Running Security & Regression Test Suites
 The repository includes an automated security test suite covering authorization, IDOR, brute-force throttling, refresh token reuse and CSRF protection. Run it before release:
 ```bash
 npm test
