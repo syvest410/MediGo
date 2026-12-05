@@ -644,9 +644,6 @@ export default function App() {
       <TemperatureSensorGuideModal
         isOpen={isTempGuideOpen}
         onClose={() => setIsTempGuideOpen(false)}
-        onTriggerDemoSpike={() => {
-          if (orders[0]) handleSimulateSpike(orders[0]);
-        }}
       />
 
       {/* Mobile App PWA & Native APK/iOS Download Guide Modal */}
