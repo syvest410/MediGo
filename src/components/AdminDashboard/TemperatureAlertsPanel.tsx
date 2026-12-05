@@ -73,7 +73,7 @@ export const TemperatureAlertsPanel: React.FC<TemperatureAlertsPanelProps> = ({
                 </div>
 
                 <span className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
-                  isBreach ? 'bg-rose-900 text-rose-200 border-rose-500' : 'bg-emerald-950 text-emerald-300 border-emerald-700'
+                  isBreach ? 'bg-rose-900 text-rose-200 border-rose-500' : latestTel ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-amber-950 text-amber-200 border-amber-800'
                 }`}>
                   {isBreach ? (isDe ? '⚠️ GRENZWERTVERLETZUNG' : '⚠️ THRESHOLD BREACH') : (latestTel ? (isDe ? 'MESSWERT ERFASST' : 'READING RECORDED') : (isDe ? 'KEIN SENSORNACHWEIS' : 'NO SENSOR EVIDENCE'))}
                 </span>
@@ -83,7 +83,7 @@ export const TemperatureAlertsPanel: React.FC<TemperatureAlertsPanelProps> = ({
               <div className="py-2 flex items-center justify-between font-mono">
                 <div>
                   <span className="text-slate-400 text-[10px] block">{isDe ? 'Aktueller Messwert' : 'Current Reading'}</span>
-                  <span className={`text-xl font-bold ${isBreach ? 'text-rose-400' : 'text-emerald-400'}`}>
+                  <span className={`text-xl font-bold ${isBreach ? 'text-rose-400' : latestTel ? 'text-slate-200' : 'text-amber-300'}`}>
                     {latestTel ? `${latestTel.tempCelsius}°C` : 'N/A'}
                   </span>
                 </div>
