@@ -151,10 +151,30 @@ app.get('/api/db/status', optionalAuth, async (req: AuthenticatedRequest, res) =
       const status = await dbService.getDetailedStatus();
       return res.json(status);
     }
-    // Safe response for unauthenticated or non-admin callers (no database URLs, table names, or counts)
-    res.json({ ok: true });
-  } catch (err: any) {
-    res.json({ ok: true });
+
+    // Before the owner reviews older Supabase rows, expose only a safe readiness
+    // state so the login page can explain why application access is blocked.
+    if (IS_PRODUCTION_RUNTIME && process.env.MEDIGO_EXISTING_DATA_REVIEWED !== 'true') {
+      const status = await verifySupabaseTables();
+      const available = status.configured && status.connected && status.tablesExist;
+      return res.json({
+        provider: available ? 'supabase' : 'unavailable',
+        supabaseConfigured: status.configured,
+        supabaseConnected: status.connected,
+        tablesCreated: status.tablesExist,
+        existingDataReviewed: false,
+        userCount: 0,
+        orderCount: 0,
+        message: available
+          ? 'The database is connected. The owner must review existing accounts, facilities and shipments in Supabase before sign-in is enabled.'
+          : 'The server database is unavailable. Application access is blocked.',
+      });
+    }
+
+    // Safe response for other unauthenticated or non-admin callers.
+    return res.json({ ok: true });
+  } catch {
+    return res.json({ ok: true });
   }
 });
 
@@ -163,6 +183,14 @@ app.get('/api/db/status', optionalAuth, async (req: AuthenticatedRequest, res) =
 const IS_PRODUCTION_RUNTIME = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
 app.use('/api', async (req, res, next) => {
   if (!IS_PRODUCTION_RUNTIME || req.path === '/health' || req.path === '/db/status') return next();
+
+  if (process.env.MEDIGO_EXISTING_DATA_REVIEWED !== 'true') {
+    return res.status(423).json({
+      message: 'Production sign-in and application access are locked. The owner must review existing Supabase users, organizations and orders, then explicitly set MEDIGO_EXISTING_DATA_REVIEWED=true.',
+      code: 'EXISTING_DATA_REVIEW_REQUIRED',
+    });
+  }
+
   try {
     const status = await verifySupabaseTables();
     if (!status.configured || !status.connected || !status.tablesExist) {
