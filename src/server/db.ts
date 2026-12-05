@@ -3,7 +3,6 @@ import path from 'path';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { User, Order, AuditLog, TemperatureTelemetry, Role, CreateUserPayload, Organization, LoginAttemptRecord, RefreshTokenRecord } from '../types';
-import { INITIAL_ORDERS } from '../lib/db';
 import { getSupabase, checkSupabaseStatus, verifySupabaseTables, SupabaseDetailedStatus } from './supabase';
 
 export interface StoredUser extends User {
@@ -13,196 +12,11 @@ export interface StoredUser extends User {
 }
 
 const IS_PRODUCTION_RUNTIME = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
-const ALLOW_DEMO_DATA = !IS_PRODUCTION_RUNTIME && process.env.ALLOW_DEMO_DATA === 'true';
+const USE_LOCAL_DEVELOPMENT_STORE = !IS_PRODUCTION_RUNTIME && process.env.MEDIGO_USE_LOCAL_DEV_STORE === 'true';
 const EXISTING_PRODUCTION_DATA_REVIEWED = process.env.MEDIGO_EXISTING_DATA_REVIEWED === 'true';
 const isVercel = Boolean(process.env.VERCEL);
 const DATA_DIR = isVercel ? path.join('/tmp', 'data') : path.join(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'medigo_store.json');
-
-interface SeedAccountConfig {
-  id: string;
-  email: string;
-  name: string;
-  role: Role;
-  phone?: string;
-  organization?: string;
-  facilityType?: 'HQ' | 'COURIER' | 'CLINIC' | 'LABORATORY';
-  contractNumber?: string;
-  facilityAddress?: string;
-  vehicleRegNumber?: string;
-  envVar: string;
-  createdAt: string;
-}
-
-const SEED_CONFIGS: SeedAccountConfig[] = [
-  {
-    id: 'USR-ADMIN-01',
-    email: 'nsansvester89@gmail.com',
-    name: 'Admin (nsansvester89)',
-    role: 'ADMIN',
-    phone: '+49 170 0000000',
-    organization: 'BioDispatch / MediGo Zentrale',
-    facilityType: 'HQ',
-    envVar: 'SEED_ADMIN_PASSWORD',
-    createdAt: new Date('2026-01-01T08:00:00Z').toISOString(),
-  },
-  {
-    id: 'USR-DISPATCHER-01',
-    email: 'dispatch@medigo-hessen.de',
-    name: 'Katrin Weber (Dispatch Zentrale Wiesbaden)',
-    role: 'DISPATCHER',
-    phone: '+49 611 9882 100',
-    organization: 'MediGo Hauptstandort & Dispatch Zentrale (Wiesbaden)',
-    facilityType: 'HQ',
-    envVar: 'SEED_DISPATCHER_PASSWORD',
-    createdAt: new Date('2026-01-01T08:00:00Z').toISOString(),
-  },
-  {
-    id: 'USR-DRIVER-01',
-    email: 'hans.schmidt@medigo-hessen.de',
-    name: 'Hans Schmidt (MediGo Kurier WI-MG 7741)',
-    role: 'DRIVER',
-    phone: '+49 171 9882310',
-    organization: 'MediGo Wiesbaden Fleet & Hessen Express Logistics',
-    vehicleRegNumber: 'F-MG 7741 (Thermo Van)',
-    facilityType: 'COURIER',
-    envVar: 'SEED_DRIVER_PASSWORD',
-    createdAt: new Date('2026-01-05T08:00:00Z').toISOString(),
-  },
-  {
-    id: 'USR-CLINIC-01',
-    email: 'probeneingang@kgu.de',
-    name: 'Dr. Martin Hoffmann',
-    role: 'CLIENT_CLINIC',
-    phone: '+49 69 6301 0',
-    organization: 'Universitätsklinikum Frankfurt am Main (Hessen)',
-    contractNumber: 'CTR-2026-UKF-HE-01',
-    facilityType: 'CLINIC',
-    facilityAddress: 'Theodor-Stern-Kai 7, 60590 Frankfurt am Main, Hessen',
-    envVar: 'SEED_CLINIC_PASSWORD',
-    createdAt: new Date('2026-01-10T08:00:00Z').toISOString(),
-  },
-  {
-    id: 'USR-LAB-01',
-    email: 'empfang@synlab-hessen.de',
-    name: 'Sabine Neumann (Laborleitung)',
-    role: 'LAB_STAFF',
-    phone: '+49 69 7000 88',
-    organization: 'Synlab Medizinisches Versorgungszentrum Frankfurt-Hessen',
-    contractNumber: 'CTR-2026-SYNLAB-04',
-    facilityType: 'LABORATORY',
-    facilityAddress: 'Paul-Ehrlich-Straße 51, 60596 Frankfurt am Main',
-    envVar: 'SEED_LAB_PASSWORD',
-    createdAt: new Date('2026-01-12T08:00:00Z').toISOString(),
-  },
-];
-
-/**
- * Generates initial seed accounts without storing hardcoded password literals in source.
- * In production: accounts without env passwords are not created.
- * In development/test: secure random 20-character passwords are generated, logged once, and never persisted plaintext.
- */
-export function generateSeedUsers(): StoredUser[] {
-  const isProd = process.env.NODE_ENV === 'production';
-  const seeds: StoredUser[] = [];
-
-  for (const cfg of SEED_CONFIGS) {
-    const envPassword = process.env[cfg.envVar];
-    let passwordPlaintext: string | null = null;
-
-    if (envPassword && envPassword.trim()) {
-      passwordPlaintext = envPassword.trim();
-    } else if (isProd) {
-      console.warn(`[Security Notice] Seed account for ${cfg.email} was omitted in production because ${cfg.envVar} is not set.`);
-      continue;
-    } else {
-      // In development/test, generate random 20-char password and print once
-      const generated = crypto.randomBytes(15).toString('base64url').slice(0, 20);
-      console.log(`[SECURITY SEED] Generated random initial password for ${cfg.email}: ${generated}`);
-      passwordPlaintext = generated;
-    }
-
-    if (passwordPlaintext) {
-      const salt = bcrypt.genSaltSync(12);
-      const passwordHash = bcrypt.hashSync(passwordPlaintext, salt);
-
-      seeds.push({
-        id: cfg.id,
-        email: cfg.email,
-        name: cfg.name,
-        role: cfg.role,
-        phone: cfg.phone,
-        organization: cfg.organization,
-        contractNumber: cfg.contractNumber,
-        facilityType: cfg.facilityType,
-        facilityAddress: cfg.facilityAddress,
-        vehicleRegNumber: cfg.vehicleRegNumber,
-        active: true,
-        mustChangePassword: true,
-        tokenVersion: 0,
-        passwordHash,
-        createdAt: cfg.createdAt,
-      });
-    }
-  }
-
-  return seeds;
-}
-
-const SEED_ORGANIZATIONS: Organization[] = [
-  {
-    id: 'ORG-UKF-01',
-    name: 'Universitätsklinikum Frankfurt am Main',
-    type: 'HOSPITAL',
-    contractNumber: 'CTR-2026-UKF-HE-01',
-    addressStreet: 'Theodor-Stern-Kai 7',
-    postalCode: '60590',
-    city: 'Frankfurt am Main',
-    state: 'HE',
-    contactPhone: '+49 69 6301 5120',
-    contactEmail: 'probeneingang@kgu.de',
-    active: true,
-  },
-  {
-    id: 'ORG-SYNLAB-01',
-    name: 'Biosammlungszentrum Hessen - Synlab MVZ',
-    type: 'LABORATORY',
-    contractNumber: 'CTR-2026-SYNLAB-04',
-    addressStreet: 'Paul-Ehrlich-Straße 51',
-    postalCode: '60596',
-    city: 'Frankfurt am Main',
-    state: 'HE',
-    contactPhone: '+49 69 7000 881',
-    contactEmail: 'empfang@synlab-hessen.de',
-    active: true,
-  },
-  {
-    id: 'ORG-UKGM-01',
-    name: 'Universitätsklinikum Gießen und Marburg',
-    type: 'HOSPITAL',
-    contractNumber: 'CTR-2026-UKGM-02',
-    addressStreet: 'Rudolf-Buchheim-Straße 8',
-    postalCode: '35392',
-    city: 'Gießen',
-    state: 'HE',
-    contactPhone: '+49 641 9854 3000',
-    contactEmail: 'zentrallabor@ukgm.de',
-    active: true,
-  },
-  {
-    id: 'ORG-MEDIGO-HQ',
-    name: 'MediGo Hessen Zentrale & Leitstand',
-    type: 'CLINIC',
-    contractNumber: 'CTR-MEDIGO-INTERNAL',
-    addressStreet: 'Gustav-Stresemann-Ring 1',
-    postalCode: '65189',
-    city: 'Wiesbaden',
-    state: 'HE',
-    contactPhone: '+49 611 9900 100',
-    contactEmail: 'dispatch@medigo-hessen.de',
-    active: true,
-  },
-];
 
 interface DatabaseState {
   users: StoredUser[];
@@ -228,38 +42,32 @@ class DatabaseService {
   }
 
   private initDatabase() {
-    // Serverless / production processes never treat ephemeral files or seeded
-    // memory as the authoritative operational database.
-    if (IS_PRODUCTION_RUNTIME) {
-      this.state = { users: [], orders: [], auditLogs: [], organizations: [], loginAttempts: [], refreshTokens: [] };
+    // Production never uses a local file or in-memory fallback for real records.
+    // Local file persistence is available only when explicitly enabled for development.
+    if (IS_PRODUCTION_RUNTIME || !USE_LOCAL_DEVELOPMENT_STORE) {
+      this.state = {
+        users: [],
+        orders: [],
+        auditLogs: [],
+        organizations: [],
+        loginAttempts: [],
+        refreshTokens: [],
+      };
       return;
     }
 
     try {
       if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
       const parsed = fs.existsSync(DB_FILE) ? JSON.parse(fs.readFileSync(DB_FILE, 'utf-8')) : {};
-      const useDemoData = ALLOW_DEMO_DATA || process.env.SEED_ON_START === 'true';
-      const shouldSeedUsers = useDemoData && (
-        !Array.isArray(parsed.users) ||
-        parsed.users.length === 0 ||
-        process.env.SEED_ON_START === 'true'
-      );
-
       this.state = {
-        users: useDemoData
-          ? (shouldSeedUsers ? generateSeedUsers() : (Array.isArray(parsed.users) ? parsed.users : []))
-          : [],
-        orders: useDemoData && Array.isArray(parsed.orders)
-          ? parsed.orders
-          : useDemoData ? JSON.parse(JSON.stringify(INITIAL_ORDERS)) : [],
-        auditLogs: useDemoData && Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
-        organizations: useDemoData && Array.isArray(parsed.organizations)
-          ? parsed.organizations
-          : useDemoData ? JSON.parse(JSON.stringify(SEED_ORGANIZATIONS)) : [],
+        users: Array.isArray(parsed.users) ? parsed.users : [],
+        orders: Array.isArray(parsed.orders) ? parsed.orders : [],
+        auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
+        organizations: Array.isArray(parsed.organizations) ? parsed.organizations : [],
         loginAttempts: Array.isArray(parsed.loginAttempts) ? parsed.loginAttempts : [],
         refreshTokens: Array.isArray(parsed.refreshTokens) ? parsed.refreshTokens : [],
       };
-      if (shouldSeedUsers || !fs.existsSync(DB_FILE)) this.saveToFile();
+      if (!fs.existsSync(DB_FILE)) this.saveToFile();
     } catch (err) {
       console.warn('[Database] Local development store could not be loaded; starting empty:', err);
       this.state = { users: [], orders: [], auditLogs: [], organizations: [], loginAttempts: [], refreshTokens: [] };
