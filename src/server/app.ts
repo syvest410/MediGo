@@ -10,7 +10,6 @@ import { verifySupabaseTables } from './supabase';
 import { prisma, isPrismaAvailable } from './prisma';
 import {
   TransitionOrderSchema,
-  OfflineSyncItemSchema,
   CreateOrderSchema,
   CreateUserSchema,
   UpdateUserSchema,
@@ -58,7 +57,6 @@ import {
   ChainOfCustody,
   TemperatureTelemetry,
   AuditLog,
-  PendingOfflineAction,
   User,
   RefreshTokenRecord,
 } from '../types';
