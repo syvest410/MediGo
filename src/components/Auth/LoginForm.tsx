@@ -104,21 +104,21 @@ export const LoginForm: React.FC<LoginFormProps> = ({
             <span className="text-slate-300 font-medium">{isDe ? 'Datenbank:' : 'Database:'}</span>
             <span
               className={`font-mono text-xs font-bold px-1.5 py-0.5 rounded ${
-                dbStatus?.provider === 'supabase' && dbStatus.tablesCreated
+                dbStatus?.provider === 'supabase' && dbStatus.tablesCreated && dbStatus.existingDataReviewed !== false
                   ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
                   : 'bg-rose-950 text-rose-300 border border-rose-800'
               }`}
             >
-              {dbStatus?.provider === 'supabase' && dbStatus.tablesCreated
+              {dbStatus?.provider === 'supabase' && dbStatus.tablesCreated && dbStatus.existingDataReviewed !== false
                 ? (isDe ? 'Datenbank verfügbar' : 'Database available')
                 : (isDe ? 'Datenbank nicht verfügbar' : 'Database unavailable')}
             </span>
           </div>
           <div className="flex items-center space-x-1 text-xs text-slate-300">
-            {dbStatus?.provider === 'supabase' && dbStatus.tablesCreated
+            {dbStatus?.provider === 'supabase' && dbStatus.tablesCreated && dbStatus.existingDataReviewed !== false
               ? <CheckCircle2 className="w-3 h-3 text-emerald-400" />
               : <AlertCircle className="w-3 h-3 text-rose-400" />}
-            <span>{dbStatus?.provider === 'supabase' && dbStatus.tablesCreated
+            <span>{dbStatus?.provider === 'supabase' && dbStatus.tablesCreated && dbStatus.existingDataReviewed !== false
               ? (isDe ? 'Datenbankprüfung erfolgreich' : 'Database readiness checked')
               : (isDe ? 'Anmeldung derzeit nicht möglich' : 'Sign-in currently unavailable')}</span>
           </div>
