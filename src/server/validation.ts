@@ -28,7 +28,7 @@ export const PreTripCheckSchema = z.object({
   targetTempMaxCelsius: z.number().min(-50).max(60),
   driverSignatureBase64: z.string().min(20, 'Valid digital signature required.'),
   vehicleRegNumber: z.string().min(2).max(30),
-  approved: z.boolean().default(true),
+  approved: z.boolean().default(false),
   timestamp: z.string().optional(),
 }).strict();
 
