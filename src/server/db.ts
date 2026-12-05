@@ -14,6 +14,7 @@ export interface StoredUser extends User {
 
 const IS_PRODUCTION_RUNTIME = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
 const ALLOW_DEMO_DATA = !IS_PRODUCTION_RUNTIME && process.env.ALLOW_DEMO_DATA === 'true';
+const EXISTING_PRODUCTION_DATA_REVIEWED = process.env.MEDIGO_EXISTING_DATA_REVIEWED === 'true';
 const isVercel = Boolean(process.env.VERCEL);
 const DATA_DIR = isVercel ? path.join('/tmp', 'data') : path.join(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'medigo_store.json');
@@ -275,6 +276,12 @@ class DatabaseService {
     }
   }
 
+  private assertExistingProductionDataReviewed(): void {
+    if (IS_PRODUCTION_RUNTIME && !EXISTING_PRODUCTION_DATA_REVIEWED) {
+      throw new Error('Production data is hidden until existing Supabase users, organizations and orders have been reviewed. Set MEDIGO_EXISTING_DATA_REVIEWED=true only after that review.');
+    }
+  }
+
   // --- USER OPERATIONS ---
 
   private mapStoredUser(data: any): StoredUser {
@@ -299,6 +306,7 @@ class DatabaseService {
   }
 
   public async getAllUsers(): Promise<User[]> {
+    this.assertExistingProductionDataReviewed();
     const supabase = getSupabase();
     if (supabase) {
       const { data, error } = await supabase
@@ -325,6 +333,7 @@ class DatabaseService {
   }
 
   public async getUserById(id: string): Promise<User | null> {
+    this.assertExistingProductionDataReviewed();
     const supabase = getSupabase();
     if (supabase) {
       const { data, error } = await supabase
@@ -359,6 +368,7 @@ class DatabaseService {
   }
 
   public async getUserByEmailWithPassword(email: string): Promise<StoredUser | null> {
+    this.assertExistingProductionDataReviewed();
     const normalized = email.toLowerCase().trim();
     const supabase = getSupabase();
     if (supabase) {
@@ -734,6 +744,7 @@ class DatabaseService {
   }
 
   public async findRefreshTokenByHash(tokenHash: string): Promise<RefreshTokenRecord | null> {
+    this.assertExistingProductionDataReviewed();
     const supabase = getSupabase();
     if (supabase) {
       const { data, error } = await supabase
@@ -908,6 +919,7 @@ class DatabaseService {
   // --- ORGANIZATION / FACILITY OPERATIONS ---
 
   public async getAllOrganizations(): Promise<Organization[]> {
+    this.assertExistingProductionDataReviewed();
     const supabase = getSupabase();
     if (supabase) {
       const { data, error } = await supabase
@@ -1142,6 +1154,7 @@ class DatabaseService {
   }
 
   public async getOrders(userRole?: Role, userOrganization?: string, driverId?: string, userId?: string, contractNumber?: string): Promise<Order[]> {
+    this.assertExistingProductionDataReviewed();
     let list: Order[];
     const supabase = getSupabase();
     if (supabase) {
@@ -1179,6 +1192,7 @@ class DatabaseService {
   }
 
   public async getOrderById(id: string): Promise<Order | null> {
+    this.assertExistingProductionDataReviewed();
     const supabase = getSupabase();
     if (supabase) {
       const byId = await supabase.from('orders')
@@ -1327,24 +1341,29 @@ class DatabaseService {
     userCount: number;
     orderCount: number;
     message?: string;
+    existingDataReviewed: boolean;
+    existingOrderRowsFound: number;
+    existingOrganizationRowsFound: number;
   }> {
     const sb = await verifySupabaseTables();
     let userCount = 0;
     let orderCount = 0;
+    let organizationCount = 0;
     const client = getSupabase();
 
     if (client && sb.connected && sb.tablesExist) {
-      const [users, orders] = await Promise.all([
+      const [users, orders, organizations] = await Promise.all([
         client.from('users').select('id', { count: 'exact', head: true }),
         client.from('orders').select('id', { count: 'exact', head: true }),
+        client.from('organizations').select('id', { count: 'exact', head: true }),
       ]);
-      if (!users.error && !orders.error) {
-        userCount = users.count || 0;
-        orderCount = orders.count || 0;
-      }
+      if (!users.error) userCount = users.count || 0;
+      if (!orders.error) orderCount = orders.count || 0;
+      if (!organizations.error) organizationCount = organizations.count || 0;
     }
 
     const ready = sb.configured && sb.connected && sb.tablesExist;
+    const existingDataReviewed = !IS_PRODUCTION_RUNTIME || EXISTING_PRODUCTION_DATA_REVIEWED;
     return {
       provider: ready ? 'supabase' : 'unavailable',
       supabaseConfigured: sb.configured,
@@ -1353,10 +1372,15 @@ class DatabaseService {
       missingTables: sb.missingTables,
       supabaseUrl: sb.url,
       userCount,
-      orderCount,
-      message: ready
-        ? 'Server-only database credential and required tables are available.'
-        : sb.errorMessage || 'Durable database unavailable; shipment operations are blocked.',
+      orderCount: existingDataReviewed ? orderCount : 0,
+      existingDataReviewed,
+      existingOrderRowsFound: orderCount,
+      existingOrganizationRowsFound: organizationCount,
+      message: !existingDataReviewed
+        ? 'Database is connected, but authentication and existing operational records are hidden until the owner reviews users, organizations and orders in Supabase and explicitly confirms the review.'
+        : ready
+          ? 'Server-only database credential, required tables and existing-data review are available.'
+          : sb.errorMessage || 'Durable database unavailable; shipment operations are blocked.',
     };
   }
 
