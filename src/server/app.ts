@@ -963,7 +963,28 @@ app.post('/api/orders', requireLiveShipmentOperations, requireRole('ADMIN', 'DIS
       });
     }
     const newOrderData = parseResult.data as any;
+
+    // Server-owned identity, tracking and workflow fields must never be accepted
+    // from a clinic/driver browser payload.
+    newOrderData.id = `ORD-${crypto.randomUUID()}`;
+    newOrderData.trackingNumber = `DE-MG-${new Date().getFullYear()}-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
+    newOrderData.publicAccessToken = crypto.randomBytes(24).toString('base64url');
+    newOrderData.status = 'SCHEDULED';
     newOrderData.p650Verified = false;
+    newOrderData.driverId = undefined;
+    newOrderData.driverName = undefined;
+    newOrderData.vehicleRegNumber = undefined;
+    newOrderData.createdById = user.id;
+    newOrderData.createdByOrg = user.organization || user.name;
+
+    // Origin facilities must come from the authenticated account, never the caller.
+    if (user.role === 'CLIENT_CLINIC' || user.role === 'ORG_STAFF') {
+      if (!user.organizationId || !user.organization) {
+        return res.status(403).json({ message: 'Your account must be linked to a verified origin facility before creating orders.' });
+      }
+      newOrderData.originOrganizationId = user.organizationId;
+      newOrderData.pickupClinicName = user.organization;
+    }
 
     // Least Privilege: Prevent client clinics or org staff from spoofing orders for other healthcare facilities
     if (user.role === 'CLIENT_CLINIC' || user.role === 'ORG_STAFF') {
@@ -977,18 +998,6 @@ app.post('/api/orders', requireLiveShipmentOperations, requireRole('ADMIN', 'DIS
       }
     }
 
-    if (!newOrderData.id) {
-      newOrderData.id = `ORD-DE-${Date.now().toString().slice(-4)}`;
-    }
-    if (!newOrderData.trackingNumber) {
-      newOrderData.trackingNumber = `DE-UN3373-2026-${Math.floor(1000 + Math.random() * 9000)}`;
-    }
-    if (!newOrderData.publicAccessToken) {
-      newOrderData.publicAccessToken = `TOK-${Math.random().toString(36).substring(2, 10).toUpperCase()}`;
-    }
-    if (!newOrderData.status) {
-      newOrderData.status = 'SCHEDULED';
-    }
     newOrderData.createdAt = new Date().toISOString();
     newOrderData.updatedAt = newOrderData.createdAt;
 
