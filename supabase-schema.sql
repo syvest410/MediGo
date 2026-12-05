@@ -222,3 +222,125 @@ WHERE email = 'empfang@synlab-hessen.de' AND organization_id IS NULL;
 UPDATE public.users 
 SET organization_id = 'ORG-MEDIGO-HQ' 
 WHERE (email = 'dispatch@medigo-hessen.de' OR email = 'nsansvester89@gmail.com') AND organization_id IS NULL;
+
+
+-- ====================================================================
+-- Durable shipment persistence
+-- Each operational order mutation and its audit row are committed in the
+-- same PostgreSQL transaction. The function is callable only by service_role.
+-- ====================================================================
+
+CREATE OR REPLACE FUNCTION public.medigo_persist_order_with_audit(
+  p_operation TEXT,
+  p_order JSONB,
+  p_audit JSONB DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_order_id TEXT;
+  v_saved_payload JSONB;
+BEGIN
+  v_order_id := NULLIF(p_order ->> 'id', '');
+  IF v_order_id IS NULL THEN
+    RAISE EXCEPTION 'shipment id is required';
+  END IF;
+
+  IF p_operation = 'create' THEN
+    INSERT INTO public.orders (
+      id,
+      tracking_number,
+      status,
+      transport_type,
+      pickup_clinic_name,
+      pickup_address,
+      delivery_lab_name,
+      delivery_address,
+      specimen_box_count,
+      sample_category,
+      driver_id,
+      driver_name,
+      data_payload,
+      created_at,
+      updated_at
+    )
+    VALUES (
+      v_order_id,
+      p_order ->> 'trackingNumber',
+      p_order ->> 'status',
+      p_order ->> 'transportType',
+      p_order ->> 'pickupClinicName',
+      p_order ->> 'pickupAddress',
+      p_order ->> 'deliveryLabName',
+      p_order ->> 'deliveryAddress',
+      COALESCE(NULLIF(p_order ->> 'specimenBoxCount', '')::INT, 1),
+      p_order ->> 'sampleCategory',
+      NULLIF(p_order ->> 'driverId', ''),
+      NULLIF(p_order ->> 'driverName', ''),
+      p_order,
+      COALESCE(NULLIF(p_order ->> 'createdAt', '')::TIMESTAMPTZ, NOW()),
+      COALESCE(NULLIF(p_order ->> 'updatedAt', '')::TIMESTAMPTZ, NOW())
+    )
+    RETURNING data_payload INTO v_saved_payload;
+
+  ELSIF p_operation = 'update' THEN
+    UPDATE public.orders
+    SET
+      tracking_number = p_order ->> 'trackingNumber',
+      status = p_order ->> 'status',
+      transport_type = p_order ->> 'transportType',
+      pickup_clinic_name = p_order ->> 'pickupClinicName',
+      pickup_address = p_order ->> 'pickupAddress',
+      delivery_lab_name = p_order ->> 'deliveryLabName',
+      delivery_address = p_order ->> 'deliveryAddress',
+      specimen_box_count = COALESCE(NULLIF(p_order ->> 'specimenBoxCount', '')::INT, 1),
+      sample_category = p_order ->> 'sampleCategory',
+      driver_id = NULLIF(p_order ->> 'driverId', ''),
+      driver_name = NULLIF(p_order ->> 'driverName', ''),
+      data_payload = p_order,
+      updated_at = COALESCE(NULLIF(p_order ->> 'updatedAt', '')::TIMESTAMPTZ, NOW())
+    WHERE id = v_order_id
+    RETURNING data_payload INTO v_saved_payload;
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'shipment not found';
+    END IF;
+  ELSE
+    RAISE EXCEPTION 'unsupported shipment persistence operation';
+  END IF;
+
+  IF p_audit IS NOT NULL THEN
+    INSERT INTO public.audit_logs (
+      id,
+      order_id,
+      action,
+      performed_by_id,
+      performed_by_name,
+      performed_by_role,
+      details,
+      conflict_resolution,
+      timestamp
+    )
+    VALUES (
+      COALESCE(NULLIF(p_audit ->> 'id', ''), gen_random_uuid()::TEXT),
+      v_order_id,
+      COALESCE(p_audit ->> 'actionDescription', 'SHIPMENT_UPDATED'),
+      NULLIF(p_audit ->> 'userId', ''),
+      NULLIF(p_audit ->> 'userName', ''),
+      NULLIF(p_audit ->> 'userRole', ''),
+      p_audit,
+      COALESCE(p_audit ->> 'conflictResolution', 'NONE'),
+      COALESCE(NULLIF(p_audit ->> 'createdAt', '')::TIMESTAMPTZ, NOW())
+    );
+  END IF;
+
+  RETURN v_saved_payload;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.medigo_persist_order_with_audit(TEXT, JSONB, JSONB) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.medigo_persist_order_with_audit(TEXT, JSONB, JSONB) FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.medigo_persist_order_with_audit(TEXT, JSONB, JSONB) TO service_role;
