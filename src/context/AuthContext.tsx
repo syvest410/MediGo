@@ -13,6 +13,9 @@ export interface DatabaseStatus {
   missingTables?: string[];
   userCount: number;
   orderCount: number;
+  existingDataReviewed?: boolean;
+  existingOrderRowsFound?: number;
+  existingOrganizationRowsFound?: number;
   supabaseUrl?: string;
   message?: string;
 }
