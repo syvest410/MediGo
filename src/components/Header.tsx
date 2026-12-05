@@ -42,8 +42,10 @@ interface HeaderProps {
   onOpenLoginPortal?: () => void;
   onOpenUserManagement?: () => void;
   dbStatus?: {
+    provider: 'supabase' | 'unavailable';
     supabaseConfigured: boolean;
     tablesCreated: boolean;
+    existingDataReviewed?: boolean;
     message?: string;
   };
   onLogout?: () => void;
@@ -102,13 +104,13 @@ export const Header: React.FC<HeaderProps> = ({
                 <span className={`text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded border uppercase tracking-wide truncate ${
                   isNightShift ? 'bg-red-950 text-red-200 border-red-700' : 'bg-red-100 text-red-700 border-red-200'
                 }`}>
-                  {isDe ? 'Wiesbaden Zentrale • Hessen' : 'Wiesbaden HQ • Hesse'}
+                  {isDe ? 'Geplanter Pilot • Wiesbaden' : 'Planned pilot • Wiesbaden'}
                 </span>
               </div>
               <p className={`text-[10px] sm:text-xs truncate ${isNightShift ? 'text-slate-400' : 'text-slate-500'}`}>
                 {isDe 
-                  ? 'UN 3373 Medizinische Logistik • Wiesbaden Hub & Hessen Express' 
-                  : 'UN 3373 Medical Logistics • Wiesbaden Hub & Hesse Express'}
+                  ? 'B2B-Pilot in Vorbereitung • Noch kein Transportbetrieb' 
+                  : 'B2B pilot in preparation • No transport service yet'}
               </p>
             </div>
           </div>
@@ -191,21 +193,21 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 onClick={onOpenUserManagement}
                 className={`hidden xl:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg border text-xs min-h-[36px] font-mono transition-all ${
-                  dbStatus.provider === 'supabase' && dbStatus.tablesCreated
+                  dbStatus.provider === 'supabase' && dbStatus.tablesCreated && dbStatus.existingDataReviewed !== false
                     ? 'bg-emerald-950/80 hover:bg-emerald-900/80 border-emerald-700 text-emerald-300'
                     : 'bg-rose-950/80 hover:bg-rose-900/80 border-rose-700 text-rose-300'
                 }`}
                 title={
-                  dbStatus.provider === 'supabase' && dbStatus.tablesCreated
-                    ? (isDe ? 'Serverdatenbank und erforderliche Tabellen verfügbar.' : 'Durable database and required tables are available.')
+                  dbStatus.provider === 'supabase' && dbStatus.tablesCreated && dbStatus.existingDataReviewed !== false
+                    ? (dbStatus.existingDataReviewed === false ? (isDe ? 'Datenprüfung erforderlich: Benutzer, Einrichtungen und Aufträge sind gesperrt.' : 'Data review required: users, facilities and shipments are hidden.') : (isDe ? 'Serverdatenbank und erforderliche Tabellen verfügbar.' : 'Durable database and required tables are available.'))
                     : (isDe ? 'Keine dauerhafte Serverdatenbank verfügbar. Auftragsfunktionen sind gesperrt.' : 'Durable server database unavailable. Shipment operations are blocked.')
                 }
               >
                 <Database className={`w-3.5 h-3.5 ${
-                  dbStatus.provider === 'supabase' && dbStatus.tablesCreated ? 'text-emerald-400' : 'text-rose-400'
+                  dbStatus.provider === 'supabase' && dbStatus.tablesCreated && dbStatus.existingDataReviewed !== false ? 'text-emerald-400' : 'text-rose-400'
                 }`} />
                 <span className="text-[11px] font-bold">
-                  {dbStatus.provider === 'supabase' && dbStatus.tablesCreated ? 'PostgreSQL DB' : 'DB unavailable'}
+                  {dbStatus.provider === 'supabase' && dbStatus.tablesCreated && dbStatus.existingDataReviewed !== false ? 'PostgreSQL DB' : (dbStatus.provider === 'supabase' && dbStatus.tablesCreated ? (isDe ? 'Daten prüfen' : 'Review data') : 'DB unavailable')}
                 </span>
               </button>
             )}
@@ -215,10 +217,10 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 onClick={onOpenUserManagement}
                 className="bg-cyan-950 hover:bg-cyan-900 border border-cyan-700 text-cyan-300 font-bold px-3 py-1.5 rounded-lg flex items-center space-x-1.5 text-xs transition-all shadow-md min-h-[36px]"
-                title={isDe ? 'Benutzer & Verträge verwalten' : 'Admin User & Contract Management'}
+                title={isDe ? 'Benutzer und Einrichtungen verwalten' : 'Manage users and facilities'}
               >
                 <Users className="w-3.5 h-3.5 text-cyan-400" />
-                <span>{isDe ? 'Benutzer & Verträge' : 'Users & Contracts'}</span>
+                <span>{isDe ? 'Benutzer & Einrichtungen' : 'Users & Facilities'}</span>
               </button>
             )}
 
@@ -227,7 +229,7 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 onClick={onOpenLoginPortal}
                 className="bg-amber-500/20 hover:bg-amber-500/30 border border-amber-600/60 text-amber-300 font-bold px-3 py-1.5 rounded-lg flex items-center space-x-1.5 text-xs transition-all shadow-md min-h-[36px]"
-                title={isDe ? 'Rolle wechseln' : 'Switch active role account'}
+                title={isDe ? 'Sitzungsinformationen' : 'Session information'}
               >
                 <Key className="w-3.5 h-3.5 text-amber-400" />
                 <span>{isDe ? 'Rolle wechseln' : 'Switch Role (CEO)'}</span>
@@ -464,17 +466,7 @@ export const Header: React.FC<HeaderProps> = ({
                   <span>{isDe ? 'Daten-Schema' : 'Prisma Schema'}</span>
                 </button>
 
-                <button
-                  onClick={() => setViewMode('PATIENT_TRACKING')}
-                  className={`flex items-center space-x-1.5 text-xs font-bold px-3 py-1.5 rounded-lg transition-all min-h-[34px] ${
-                    viewMode === 'PATIENT_TRACKING'
-                      ? 'bg-red-600 text-white shadow-md'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-800'
-                  }`}
-                >
-                  <Search className="w-3.5 h-3.5 text-red-400" />
-                  <span>{isDe ? 'Patienten-Tracking' : 'Patient Tracking'}</span>
-                </button>
+
               </div>
             )}
           </div>
