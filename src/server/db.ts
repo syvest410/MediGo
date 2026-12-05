@@ -522,7 +522,7 @@ class DatabaseService {
       updatedUser.passwordHash = await bcrypt.hash(updates.password.trim(), 12);
     }
 
-    if (updatedUser.role === 'ADMIN' && (isDeactivation || (updates.role !== undefined && updates.role !== 'ADMIN'))) {
+    if (user.role === 'ADMIN' && user.active !== false && (isDeactivation || (updates.role !== undefined && updates.role !== 'ADMIN'))) {
       let activeAdminCount = 0;
       if (supabase) {
         const { count, error } = await supabase.from('users')
@@ -873,7 +873,7 @@ class DatabaseService {
     }
     if (!user) return false;
 
-    if (user.role === 'ADMIN') {
+    if (user.role === 'ADMIN' && user.active !== false) {
       let activeAdminCount = 0;
       if (supabase) {
         const { count, error } = await supabase.from('users')
