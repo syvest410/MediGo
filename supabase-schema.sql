@@ -208,10 +208,13 @@ END $$;
 -- same PostgreSQL transaction. The function is callable only by service_role.
 -- ====================================================================
 
+DROP FUNCTION IF EXISTS public.medigo_persist_order_with_audit(TEXT, JSONB, JSONB);
+
 CREATE OR REPLACE FUNCTION public.medigo_persist_order_with_audit(
   p_operation TEXT,
   p_order JSONB,
-  p_audit JSONB DEFAULT NULL
+  p_audit JSONB DEFAULT NULL,
+  p_expected_updated_at TIMESTAMPTZ DEFAULT NULL
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -265,6 +268,10 @@ BEGIN
     RETURNING data_payload INTO v_saved_payload;
 
   ELSIF p_operation = 'update' THEN
+    IF p_expected_updated_at IS NULL THEN
+      RAISE EXCEPTION 'expected shipment version is required for updates';
+    END IF;
+
     UPDATE public.orders
     SET
       tracking_number = p_order ->> 'trackingNumber',
@@ -280,7 +287,7 @@ BEGIN
       driver_name = NULLIF(p_order ->> 'driverName', ''),
       data_payload = p_order,
       updated_at = COALESCE(NULLIF(p_order ->> 'updatedAt', '')::TIMESTAMPTZ, NOW())
-    WHERE id = v_order_id
+    WHERE id = v_order_id AND updated_at = p_expected_updated_at
     RETURNING data_payload INTO v_saved_payload;
 
     IF NOT FOUND THEN
@@ -319,9 +326,9 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.medigo_persist_order_with_audit(TEXT, JSONB, JSONB) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.medigo_persist_order_with_audit(TEXT, JSONB, JSONB) FROM anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.medigo_persist_order_with_audit(TEXT, JSONB, JSONB) TO service_role;
+REVOKE ALL ON FUNCTION public.medigo_persist_order_with_audit(TEXT, JSONB, JSONB, TIMESTAMPTZ) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.medigo_persist_order_with_audit(TEXT, JSONB, JSONB, TIMESTAMPTZ) FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.medigo_persist_order_with_audit(TEXT, JSONB, JSONB, TIMESTAMPTZ) TO service_role;
 
 
 -- Read-only readiness RPC used by the server to confirm this migration set is installed.
