@@ -39,6 +39,7 @@ export interface CompanyConfig {
     number: string;
   };
   vatId: string;
+  wirtschaftId: string;
   supervisoryAuthority: {
     name: string;
     address: string;
@@ -92,6 +93,7 @@ export const companyConfig: CompanyConfig = {
     number: '',
   },
   vatId: '',
+  wirtschaftId: '',
   supervisoryAuthority: {
     name: '',
     address: '',
