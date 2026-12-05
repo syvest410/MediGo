@@ -1323,7 +1323,7 @@ class DatabaseService {
   }
 
   public async getDetailedStatus(): Promise<{
-    provider: 'supabase' | 'local_persistent';
+    provider: 'supabase' | 'unavailable';
     supabaseConfigured: boolean;
     supabaseConnected: boolean;
     tablesCreated: boolean;
@@ -1334,26 +1334,39 @@ class DatabaseService {
     message?: string;
   }> {
     const sb = await verifySupabaseTables();
+    let userCount = 0;
+    let orderCount = 0;
+    const client = getSupabase();
 
+    if (client && sb.connected && sb.tablesExist) {
+      const [users, orders] = await Promise.all([
+        client.from('users').select('id', { count: 'exact', head: true }),
+        client.from('orders').select('id', { count: 'exact', head: true }),
+      ]);
+      if (!users.error && !orders.error) {
+        userCount = users.count || 0;
+        orderCount = orders.count || 0;
+      }
+    }
+
+    const ready = sb.configured && sb.connected && sb.tablesExist;
     return {
-      provider: sb.configured && sb.tablesExist ? 'supabase' : 'local_persistent',
+      provider: ready ? 'supabase' : 'unavailable',
       supabaseConfigured: sb.configured,
       supabaseConnected: sb.connected,
       tablesCreated: sb.tablesExist,
       missingTables: sb.missingTables,
       supabaseUrl: sb.url,
-      userCount: this.state.users.length,
-      orderCount: this.state.orders.length,
-      message: !sb.configured
-        ? 'Supabase environment variables not configured. Using local persistent storage.'
-        : !sb.tablesExist
-        ? `Connected to Supabase project, but tables [${sb.missingTables.join(', ')}] are not created yet. Please execute the SQL migration script in Supabase SQL Editor.`
-        : 'Supabase PostgreSQL tables verified and active.',
+      userCount,
+      orderCount,
+      message: ready
+        ? 'Server-only database credential and required tables are available.'
+        : sb.errorMessage || 'Durable database unavailable; shipment operations are blocked.',
     };
   }
 
   public getStatus(): {
-    provider: 'supabase' | 'local_persistent';
+    provider: 'supabase' | 'unavailable';
     supabaseConfigured: boolean;
     userCount: number;
     orderCount: number;
@@ -1363,14 +1376,14 @@ class DatabaseService {
   } {
     const sbStatus = checkSupabaseStatus();
     return {
-      provider: sbStatus.configured ? 'supabase' : 'local_persistent',
+      provider: sbStatus.configured && sbStatus.serviceRoleAvailable ? 'supabase' : 'unavailable',
       supabaseConfigured: sbStatus.configured,
       supabaseUrl: sbStatus.url,
-      userCount: this.state.users.length,
-      orderCount: this.state.orders.length,
+      userCount: 0,
+      orderCount: 0,
       notice: sbStatus.configured
-        ? 'Run the SQL schema in Supabase SQL Editor to initialize tables.'
-        : undefined,
+        ? undefined
+        : 'A server-only Supabase service role key is required; local fallback is not a production storage option.',
     };
   }
 }
