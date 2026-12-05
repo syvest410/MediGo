@@ -334,33 +334,12 @@ export const INITIAL_ORDERS: Order[] = [
 
 // Operational & System State Stores
 import { BaseTariffSettings, OperationalMode, VacationWindow, SubcontractorEmergencyLog } from '../types';
-import { DEFAULT_TARIFF_SETTINGS, calculateDynamicOrderTariff } from './billingEngine';
+import { DEFAULT_TARIFF_SETTINGS } from './billingEngine';
 
 let currentTariffSettings: BaseTariffSettings = { ...DEFAULT_TARIFF_SETTINGS };
 let currentOperationalMode: OperationalMode = 'SOLO';
 
-let vacationWindows: VacationWindow[] = [
-  {
-    id: 'VAC-2026-01',
-    title: 'Ostermarkt Kurzpause (1-Woche)',
-    startDate: '2026-04-03',
-    endDate: '2026-04-10',
-    activeCoverPartnerName: 'Express Courier Hessen GmbH',
-    activeCoverPartnerPhone: '+49 69 9882200',
-    allowEmergencyDelegation: true,
-    notes: 'Geplante 1-Woche Frühlingspause. Eilaufträge werden automatisch an Partner Express Courier Hessen weitergeleitet.'
-  },
-  {
-    title: 'Sommerurlaub Hauptfenster (2-Wochen)',
-    id: 'VAC-2026-02',
-    startDate: '2026-08-10',
-    endDate: '2026-08-24',
-    activeCoverPartnerName: 'MedLog Partner Süd-Hessen',
-    activeCoverPartnerPhone: '+49 611 771122',
-    allowEmergencyDelegation: true,
-    notes: '2-Wochen Sommerbetriebsruhe. Vertretungspartner übernimmt UN 3373 Notfalltransporte.'
-  }
-];
+let vacationWindows: VacationWindow[] = [];
 
 let subcontractorEmergencyLogs: SubcontractorEmergencyLog[] = [];
 
