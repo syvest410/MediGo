@@ -123,80 +123,12 @@ export class OfflineQueueManager {
   }
 
   public async syncQueue(): Promise<{ syncedCount: number; errors: string[] }> {
-    if (this.isProcessing || this.queue.length === 0 || !this.isOnline()) {
-      return { syncedCount: 0, errors: [] };
-    }
-
-    this.isProcessing = true;
-    const syncedIds: string[] = [];
-    const errors: string[] = [];
-
-    const queueCopy = [...this.queue];
-
-    // Check memory token or refresh session first before syncing
-    let token = getMemoryToken();
-    if (!token) {
-      token = await refreshSession();
-    }
-
-    if (!token) {
-      // Session cannot be refreshed: keep queue intact, notify, and prompt user to login
-      this.isProcessing = false;
-      this.notify();
-      return {
-        syncedCount: 0,
-        errors: ['Authentifizierungssitzung abgelaufen. Bitte erneut anmelden, um ausstehende Auftragsdaten zu synchronisieren.'],
-      };
-    }
-
-    for (const action of queueCopy) {
-      try {
-        // Post to deterministic /api/v1/sync using apiFetch
-        const response = await apiFetch('/api/v1/sync', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(action),
-        });
-
-        if (response.ok) {
-          const resJson = await parseJsonSafe(response);
-          // Check conflict resolution status
-          const firstResult = Array.isArray(resJson?.results) ? resJson.results[0] : resJson;
-          if (firstResult?.status === 'REJECTED_STALE') {
-            errors.push(`[Konflikt Stale]: Aktion ${action.actionType} verworfen – Auftrag wurde am Server bereits fortgeführt (${firstResult.serverCurrentStatus}).`);
-            syncedIds.push(action.id); // Remove stale action from local queue
-          } else if (firstResult?.status === 'QUARANTINED_UNSYNCED') {
-            errors.push(`[Quarantäne]: Auftrag ${action.orderId} wurde wegen Geräte-Konflikt in Quarantäne verschoben. Bitte Leitstand kontaktieren.`);
-            syncedIds.push(action.id);
-          } else {
-            syncedIds.push(action.id);
-          }
-        } else if (response.status === 401) {
-          // Auth failed even after refresh: stop sync, keep remaining queue
-          errors.push('Authentifizierungssitzung abgelaufen. Bitte erneut anmelden.');
-          break;
-        } else {
-          const errData = await parseJsonSafe(response);
-          action.retryCount++;
-          errors.push(`Action ${action.actionType} for order ${action.orderId}: ${errData?.message || `Server error (${response.status})`}`);
-        }
-      } catch (err: any) {
-        action.retryCount++;
-        errors.push(`Network error syncing ${action.actionType}: ${err?.message || 'Offline'}`);
-        break; // Stop loop if network lost again
-      }
-    }
-
-    // Remove successfully synced or reconciled items
-    if (syncedIds.length > 0) {
-      this.queue = this.queue.filter(item => !syncedIds.includes(item.id));
-      this.saveQueue();
-    }
-
-    this.isProcessing = false;
-    this.notify();
-
-    return { syncedCount: syncedIds.length, errors };
+    // Shipment custody events are not safe to persist in browser localStorage and replay later.
+    // Keep any legacy queue visible for manual review, but never transmit it automatically.
+    return {
+      syncedCount: 0,
+      errors: ['Automatische Offline-Synchronisierung ist deaktiviert. Ausstehende Einträge müssen manuell geprüft und serverseitig abgeglichen werden.'],
+    };
   }
 
   public clearQueue() {
