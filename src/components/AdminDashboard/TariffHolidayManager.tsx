@@ -26,6 +26,7 @@ export const TariffHolidayManager: React.FC = () => {
   const [simBoxes, setSimBoxes] = useState(1);
   const [simTemperatureControlled, setSimTemperatureControlled] = useState(true);
   const [simExpress, setSimExpress] = useState(false);
+  const [simAdditionalJobCosts, setSimAdditionalJobCosts] = useState(0);
 
   type NumericTariffKey = Exclude<keyof BaseTariffSettings, 'selectedState' | 'vatTreatment'>;
 
@@ -53,8 +54,9 @@ export const TariffHolidayManager: React.FC = () => {
     isTemperatureControlled: simTemperatureControlled,
     isExpressEmergency: simExpress,
     pickupDate: simDate,
+    additionalJobCostsEur: simAdditionalJobCosts,
   }, settings), [
-    simKm, simHours, simBoxes, simTemperatureControlled, simExpress, simDate, settings,
+    simKm, simHours, simBoxes, simTemperatureControlled, simExpress, simDate, simAdditionalJobCosts, settings,
   ]);
 
   const text = {
@@ -64,7 +66,7 @@ export const TariffHolidayManager: React.FC = () => {
       : 'Cost-based planning for a solo courier. These are editable assumptions, not a market guarantee or customer contract.',
     assumptions: isDe ? 'Betriebliche Kostenannahmen' : 'Operating cost assumptions',
     quote: isDe ? 'Beispielrechnung für eine Direktfahrt' : 'Illustrative direct-run estimate',
-    net: isDe ? 'Empfohlener Mindest-Angebotspreis (netto)' : 'Recommended minimum quote (net)',
+    net: isDe ? 'Kalkulierter Nettoplanwert (kein Angebot)' : 'Calculated net planning figure (not an offer)',
     directCost: isDe ? 'Direkte und zugeordnete Kosten' : 'Direct and allocated costs',
     reserve: isDe ? 'Risikoreserve' : 'Risk reserve',
     workingTime: isDe ? 'Arbeitszeit gesamt (Stunden)' : 'Total working time (hours)',
@@ -196,6 +198,11 @@ export const TariffHolidayManager: React.FC = () => {
             <span className="block text-slate-300">{isDe ? 'Anzahl Boxen' : 'Number of boxes'}</span>
             <input type="number" min="1" max="500" step="1" value={simBoxes} onChange={e => setSimBoxes(Number(e.target.value))} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-white"/>
           </label>
+          <label className="space-y-1">
+            <span className="block text-slate-300">{isDe ? 'Zusätzliche auftragsbezogene Kosten (€)' : 'Additional job-specific costs (€)'}</span>
+            <input type="number" min="0" step="0.50" value={simAdditionalJobCosts} onChange={e => setSimAdditionalJobCosts(Math.max(0, Number(e.target.value) || 0))} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-white"/>
+            <span className="block text-[10px] text-slate-500">{isDe ? 'z. B. Parken, Maut oder externe Handhabung' : 'e.g. parking, tolls or external handling'}</span>
+          </label>
         </div>
         <div className="flex flex-wrap gap-4 text-xs text-slate-300">
           <label className="flex items-center gap-2">
@@ -244,6 +251,7 @@ export const TariffHolidayManager: React.FC = () => {
                 [isDe ? 'Fixkosten-Anteil' : 'Allocated overhead', quote.priceBreakdown.allocatedFixedCostsEur],
                 [isDe ? 'Material / Handling' : 'Supplies / handling', quote.priceBreakdown.consumablesCostEur + quote.priceBreakdown.extraBoxHandlingCostEur],
                 [isDe ? 'Temperaturführung' : 'Temperature-control allowance', quote.priceBreakdown.temperatureControlCostEur],
+                [isDe ? 'Zusätzliche Auftragskosten' : 'Additional job costs', quote.priceBreakdown.additionalJobCostsEur],
                 [isDe ? 'Marge nach Reserve / Basispreis' : 'Margin allowance after reserve', quote.priceBreakdown.marginAllowanceEur],
               ].map(([label, amount]) => (
                 <div key={String(label)} className="flex items-center justify-between text-slate-300">
