@@ -31,6 +31,22 @@ describe('Wiesbaden pilot cost-plus pricing', () => {
     expect(quote.priceBreakdown?.marginAllowanceEur).toBe(18.73);
   });
 
+  it('adds documented parking, toll or external-handling costs to the price base', () => {
+    const quote = calculateDynamicOrderTariff({
+      distanceKm: 30,
+      workingHours: 1.5,
+      specimenBoxCount: 1,
+      isTemperatureControlled: true,
+      pickupDate: '2026-12-07',
+      additionalJobCostsEur: 12.5,
+    });
+
+    expect(quote.isReady).toBe(true);
+    expect(quote.estimatedDirectCostEur).toBe(109);
+    expect(quote.priceBreakdown?.additionalJobCostsEur).toBe(12.5);
+    expect(quote.recommendedNetPriceEur).toBe(141.24);
+  });
+
   it('requires measured kilometres and working hours instead of substituting averages', () => {
     const quote = calculateDynamicOrderTariff({
       distanceKm: 0,
