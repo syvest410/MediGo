@@ -3,7 +3,7 @@ import path from 'path';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { User, Order, AuditLog, TemperatureTelemetry, Role, CreateUserPayload, Organization, LoginAttemptRecord, RefreshTokenRecord } from '../types';
-import { INITIAL_ORDERS, INITIAL_USERS } from '../lib/db';
+import { INITIAL_ORDERS } from '../lib/db';
 import { getSupabase, checkSupabaseStatus, verifySupabaseTables, SupabaseDetailedStatus } from './supabase';
 
 export interface StoredUser extends User {
@@ -12,6 +12,8 @@ export interface StoredUser extends User {
   tokenVersion?: number;
 }
 
+const IS_PRODUCTION_RUNTIME = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+const ALLOW_DEMO_DATA = !IS_PRODUCTION_RUNTIME && process.env.ALLOW_DEMO_DATA === 'true';
 const isVercel = Boolean(process.env.VERCEL);
 const DATA_DIR = isVercel ? path.join('/tmp', 'data') : path.join(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'medigo_store.json');
@@ -225,52 +227,42 @@ class DatabaseService {
   }
 
   private initDatabase() {
-    try {
-      if (!fs.existsSync(DATA_DIR)) {
-        fs.mkdirSync(DATA_DIR, { recursive: true });
-      }
-
-      if (fs.existsSync(DB_FILE)) {
-        const fileContent = fs.readFileSync(DB_FILE, 'utf-8');
-        const parsed = JSON.parse(fileContent);
-
-        // Only seed when users table is completely empty or explicit SEED_ON_START=true
-        const shouldSeed = !parsed.users || parsed.users.length === 0 || process.env.SEED_ON_START === 'true';
-        const initialUsers = shouldSeed ? generateSeedUsers() : parsed.users;
-
-        this.state = {
-          users: initialUsers,
-          orders: parsed.orders && parsed.orders.length ? parsed.orders : JSON.parse(JSON.stringify(INITIAL_ORDERS)),
-          auditLogs: parsed.auditLogs || [],
-          organizations: parsed.organizations && parsed.organizations.length ? parsed.organizations : JSON.parse(JSON.stringify(SEED_ORGANIZATIONS)),
-          loginAttempts: parsed.loginAttempts || [],
-          refreshTokens: parsed.refreshTokens || [],
-        };
-
-        if (shouldSeed) {
-          this.saveToFile();
-        }
-      } else {
-        this.state = {
-          users: generateSeedUsers(),
-          orders: JSON.parse(JSON.stringify(INITIAL_ORDERS)),
-          auditLogs: [],
-          organizations: JSON.parse(JSON.stringify(SEED_ORGANIZATIONS)),
-          loginAttempts: [],
-          refreshTokens: [],
-        };
-        this.saveToFile();
-      }
-    } catch (err) {
-      console.warn('[Database] Error loading local db file, falling back to memory store:', err);
+    // Serverless / production processes must never treat an ephemeral filesystem
+    // or seeded in-memory records as the authoritative operational database.
+    if (IS_PRODUCTION_RUNTIME) {
       this.state = {
-        users: generateSeedUsers(),
-        orders: JSON.parse(JSON.stringify(INITIAL_ORDERS)),
+        users: [],
+        orders: [],
         auditLogs: [],
-        organizations: JSON.parse(JSON.stringify(SEED_ORGANIZATIONS)),
+        organizations: [],
         loginAttempts: [],
         refreshTokens: [],
       };
+      return;
+    }
+
+    try {
+      if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+      const parsed = fs.existsSync(DB_FILE) ? JSON.parse(fs.readFileSync(DB_FILE, 'utf-8')) : {};
+      const shouldSeedUsers = !Array.isArray(parsed.users) || parsed.users.length === 0 || process.env.SEED_ON_START === 'true';
+
+      this.state = {
+        users: shouldSeedUsers ? generateSeedUsers() : parsed.users,
+        // Demo records are opt-in only. Normal development and test boots start empty.
+        orders: ALLOW_DEMO_DATA && Array.isArray(parsed.orders)
+          ? parsed.orders
+          : ALLOW_DEMO_DATA ? JSON.parse(JSON.stringify(INITIAL_ORDERS)) : [],
+        auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
+        organizations: ALLOW_DEMO_DATA && Array.isArray(parsed.organizations)
+          ? parsed.organizations
+          : ALLOW_DEMO_DATA ? JSON.parse(JSON.stringify(SEED_ORGANIZATIONS)) : [],
+        loginAttempts: Array.isArray(parsed.loginAttempts) ? parsed.loginAttempts : [],
+        refreshTokens: Array.isArray(parsed.refreshTokens) ? parsed.refreshTokens : [],
+      };
+      if (shouldSeedUsers || !fs.existsSync(DB_FILE)) this.saveToFile();
+    } catch (err) {
+      console.warn('[Database] Local development store could not be loaded; starting empty:', err);
+      this.state = { users: [], orders: [], auditLogs: [], organizations: [], loginAttempts: [], refreshTokens: [] };
     }
   }
 
@@ -1088,103 +1080,169 @@ class DatabaseService {
 
   // --- ORDER OPERATIONS ---
 
-  public async getOrders(userRole?: Role, userOrganization?: string, driverId?: string, userId?: string, contractNumber?: string): Promise<Order[]> {
-    let list = [...this.state.orders];
+  // --- ORDER OPERATIONS ---
 
-    // Role-based data isolation enforcing Principle of Least Privilege
-    if (userRole === 'CLIENT_CLINIC') {
-      const orgLower = (userOrganization || '').toLowerCase().trim();
-      const contractLower = (contractNumber || '').toLowerCase().trim();
-      list = list.filter(o => {
-        const orgMatch = Boolean(orgLower && (
-          o.pickupClinicName.toLowerCase().includes(orgLower) ||
-          (o.createdByOrg && o.createdByOrg.toLowerCase().includes(orgLower))
-        ));
-        const userMatch = Boolean(userId && o.createdById === userId);
-        const contractMatch = Boolean(contractLower && (
-          o.trackingNumber.toLowerCase().includes(contractLower) ||
-          (o.specialNotes && o.specialNotes.toLowerCase().includes(contractLower))
-        ));
-        return orgMatch || userMatch || contractMatch;
+  private normalizeOrderPayload(value: any): Order {
+    const payload = value?.data_payload && typeof value.data_payload === 'object' ? value.data_payload : value;
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload) || typeof payload.id !== 'string') {
+      throw new Error('Stored shipment payload is invalid; refusing to treat it as an order.');
+    }
+    return {
+      ...payload,
+      trackingNumber: payload.trackingNumber || value?.tracking_number,
+      status: payload.status || value?.status,
+      driverId: payload.driverId || value?.driver_id || undefined,
+      chainOfCustodyLogs: Array.isArray(payload.chainOfCustodyLogs) ? payload.chainOfCustodyLogs : [],
+      telemetryLogs: Array.isArray(payload.telemetryLogs) ? payload.telemetryLogs : [],
+      auditLogs: Array.isArray(payload.auditLogs) ? payload.auditLogs : [],
+    } as Order;
+  }
+
+  private buildAuditLog(log: Partial<AuditLog> & { orderId: string; actionDescription: string }): AuditLog {
+    const now = new Date().toISOString();
+    return {
+      id: log.id || `LOG-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`,
+      orderId: log.orderId,
+      previousState: log.previousState ?? null,
+      newState: log.newState || 'SCHEDULED',
+      actionDescription: log.actionDescription,
+      conflictResolution: log.conflictResolution || 'NONE',
+      userId: log.userId || 'SYSTEM',
+      userName: log.userName || 'System',
+      userRole: log.userRole || 'ADMIN',
+      // Missing location/device evidence stays missing; do not manufacture coordinates.
+      deviceId: log.deviceId || 'SERVER',
+      gpsLatitude: log.gpsLatitude,
+      gpsLongitude: log.gpsLongitude,
+      offlineSynced: Boolean(log.offlineSynced),
+      syncedAt: log.syncedAt,
+      createdAt: log.createdAt || now,
+    };
+  }
+
+  private async persistOrder(operation: 'create' | 'update', order: Order, auditLog?: AuditLog): Promise<Order> {
+    const supabase = getSupabase();
+    if (supabase) {
+      const orderToSave: Order = {
+        ...order,
+        auditLogs: auditLog
+          ? [...(Array.isArray(order.auditLogs) ? order.auditLogs : []), auditLog]
+          : (Array.isArray(order.auditLogs) ? order.auditLogs : []),
+      };
+      const { data, error } = await supabase.rpc('medigo_persist_order_with_audit', {
+        p_operation: operation,
+        p_order: orderToSave,
+        p_audit: auditLog || null,
       });
-    } else if (userRole === 'LAB_STAFF') {
-      const orgLower = (userOrganization || '').toLowerCase().trim();
-      const contractLower = (contractNumber || '').toLowerCase().trim();
-      list = list.filter(o => {
-        const labMatch = Boolean(orgLower && o.deliveryLabName.toLowerCase().includes(orgLower));
-        const contractMatch = Boolean(contractLower && (
-          o.trackingNumber.toLowerCase().includes(contractLower) ||
-          (o.specialNotes && o.specialNotes.toLowerCase().includes(contractLower))
-        ));
-        return labMatch || contractMatch;
-      });
-    } else if (userRole === 'DRIVER') {
-      // Drivers can only see their assigned orders or open unassigned SCHEDULED orders on the marketplace
-      list = list.filter(o => o.driverId === driverId || (!o.driverId && o.status === 'SCHEDULED'));
+      if (error || !data) {
+        console.error('[Database] Atomic shipment persistence failed.', error?.code || 'NO_RESULT');
+        throw new Error('Shipment data and its audit record could not be durably saved. No success was reported.');
+      }
+      return this.normalizeOrderPayload(data);
     }
 
+    if (IS_PRODUCTION_RUNTIME) {
+      throw new Error('Durable server database is unavailable. Shipment operations are blocked.');
+    }
+
+    // Local storage is retained only for automated tests and explicit local development.
+    const localOrder: Order = {
+      ...order,
+      auditLogs: auditLog
+        ? [...(Array.isArray(order.auditLogs) ? order.auditLogs : []), auditLog]
+        : (Array.isArray(order.auditLogs) ? order.auditLogs : []),
+    };
+    if (operation === 'create') {
+      if (this.state.orders.some(o => o.id === order.id || o.trackingNumber === order.trackingNumber)) {
+        throw new Error('A shipment with this ID or tracking number already exists.');
+      }
+      this.state.orders.unshift(localOrder);
+    } else {
+      const index = this.state.orders.findIndex(o => o.id === order.id);
+      if (index < 0) throw new Error('Shipment not found; no update was saved.');
+      this.state.orders[index] = localOrder;
+    }
+    if (auditLog) this.state.auditLogs.unshift(auditLog);
+    this.saveToFile();
+    return localOrder;
+  }
+
+  public async getOrders(userRole?: Role, userOrganization?: string, driverId?: string, userId?: string, contractNumber?: string): Promise<Order[]> {
+    let list: Order[];
+    const supabase = getSupabase();
+    if (supabase) {
+      const { data, error } = await supabase
+        .from('orders')
+        .select('id,tracking_number,status,driver_id,data_payload,created_at')
+        .order('created_at', { ascending: false });
+      if (error) {
+        console.error('[Database] Shipment list query failed.', error.code || 'UNKNOWN');
+        throw new Error('Shipment records could not be read from the durable database.');
+      }
+      list = (data || []).map(row => this.normalizeOrderPayload(row));
+    } else {
+      if (IS_PRODUCTION_RUNTIME) throw new Error('Durable server database is unavailable. Shipment reads are blocked.');
+      list = [...this.state.orders];
+    }
+
+    // Role-based isolation uses explicit identity/organization matches.
+    if (userRole === 'CLIENT_CLINIC') {
+      const orgLower = (userOrganization || '').toLowerCase().trim();
+      list = list.filter(o =>
+        Boolean(userId && o.createdById === userId) ||
+        Boolean(orgLower && (
+          (o.createdByOrg || '').toLowerCase().trim() === orgLower ||
+          (o.pickupClinicName || '').toLowerCase().trim() === orgLower
+        ))
+      );
+    } else if (userRole === 'LAB_STAFF') {
+      const orgLower = (userOrganization || '').toLowerCase().trim();
+      list = list.filter(o => Boolean(orgLower && (o.deliveryLabName || '').toLowerCase().trim() === orgLower));
+    } else if (userRole === 'DRIVER') {
+      list = list.filter(o => o.driverId === driverId || (!o.driverId && o.status === 'SCHEDULED'));
+    }
     return list;
   }
 
   public async getOrderById(id: string): Promise<Order | null> {
-    const order = this.state.orders.find(o => o.id === id || o.trackingNumber === id);
-    return order || null;
-  }
-
-  public async createOrder(order: Order): Promise<Order> {
-    this.state.orders.unshift(order);
-    this.saveToFile();
-
     const supabase = getSupabase();
     if (supabase) {
-      try {
-        await supabase.from('orders').insert({
-          id: order.id,
-          tracking_number: order.trackingNumber,
-          status: order.status,
-          transport_type: order.transportType,
-          pickup_clinic_name: order.pickupClinicName,
-          pickup_address: order.pickupAddress,
-          delivery_lab_name: order.deliveryLabName,
-          delivery_address: order.deliveryAddress,
-          specimen_box_count: order.specimenBoxCount,
-          sample_category: order.sampleCategory,
-          driver_id: order.driverId,
-          driver_name: order.driverName,
-          data_payload: order,
-          created_at: order.createdAt,
-        });
-      } catch (err) {
-        console.warn('[Supabase] Order insert failed, saved locally:', err);
+      const byId = await supabase.from('orders')
+        .select('id,tracking_number,status,driver_id,data_payload,created_at')
+        .eq('id', id).maybeSingle();
+      if (byId.error) {
+        console.error('[Database] Shipment lookup by ID failed.', byId.error.code || 'UNKNOWN');
+        throw new Error('Shipment record could not be read from the durable database.');
       }
-    }
+      if (byId.data) return this.normalizeOrderPayload(byId.data);
 
-    return order;
+      const byTracking = await supabase.from('orders')
+        .select('id,tracking_number,status,driver_id,data_payload,created_at')
+        .eq('tracking_number', id).maybeSingle();
+      if (byTracking.error) {
+        console.error('[Database] Shipment lookup by tracking number failed.', byTracking.error.code || 'UNKNOWN');
+        throw new Error('Shipment record could not be read from the durable database.');
+      }
+      return byTracking.data ? this.normalizeOrderPayload(byTracking.data) : null;
+    }
+    if (IS_PRODUCTION_RUNTIME) throw new Error('Durable server database is unavailable. Shipment reads are blocked.');
+    return this.state.orders.find(o => o.id === id || o.trackingNumber === id) || null;
   }
 
-  public async updateOrder(id: string, updatedOrder: Order): Promise<Order> {
-    const index = this.state.orders.findIndex(o => o.id === id);
-    if (index !== -1) {
-      this.state.orders[index] = updatedOrder;
-      this.saveToFile();
-    }
+  public async createOrder(
+    order: Order,
+    auditLogInput?: Partial<AuditLog> & { orderId: string; actionDescription: string },
+  ): Promise<Order> {
+    return this.persistOrder('create', order, auditLogInput ? this.buildAuditLog(auditLogInput) : undefined);
+  }
 
-    const supabase = getSupabase();
-    if (supabase) {
-      try {
-        await supabase.from('orders').update({
-          status: updatedOrder.status,
-          driver_id: updatedOrder.driverId,
-          driver_name: updatedOrder.driverName,
-          data_payload: updatedOrder,
-          updated_at: new Date().toISOString(),
-        }).eq('id', id);
-      } catch (err) {
-        console.warn('[Supabase] Order update failed:', err);
-      }
-    }
-
-    return updatedOrder;
+  public async updateOrder(
+    id: string,
+    updatedOrder: Order,
+    auditLogInput?: Partial<AuditLog> & { orderId: string; actionDescription: string },
+  ): Promise<Order> {
+    if (updatedOrder.id !== id) throw new Error('Shipment ID mismatch; no update was saved.');
+    return this.persistOrder('update', updatedOrder, auditLogInput ? this.buildAuditLog(auditLogInput) : undefined);
   }
 
   public async getAllOrders(): Promise<Order[]> {
@@ -1208,50 +1266,60 @@ class DatabaseService {
   }
 
   public async createAuditLog(log: Partial<AuditLog> & { orderId: string; actionDescription: string }): Promise<AuditLog> {
-    const now = new Date().toISOString();
-    const newLog: AuditLog = {
-      id: log.id || `LOG-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      orderId: log.orderId,
-      previousState: log.previousState || null,
-      newState: log.newState || 'SCHEDULED',
-      actionDescription: log.actionDescription,
-      userId: log.userId || 'SYSTEM',
-      userName: log.userName || 'System',
-      userRole: log.userRole || 'ADMIN',
-      deviceId: log.deviceId || 'SYS-SRV-01',
-      gpsLatitude: log.gpsLatitude || 50.1109,
-      gpsLongitude: log.gpsLongitude || 8.6821,
-      offlineSynced: Boolean(log.offlineSynced),
-      syncedAt: log.syncedAt || now,
-      createdAt: log.createdAt || now,
-    };
-    this.state.auditLogs.unshift(newLog);
-    this.saveToFile();
-
+    const newLog = this.buildAuditLog(log);
     const supabase = getSupabase();
     if (supabase) {
-      try {
-        await supabase.from('audit_logs').insert({
-          id: newLog.id,
-          order_id: newLog.orderId,
-          user_id: newLog.userId,
-          user_name: newLog.userName,
-          action: newLog.actionDescription,
-          details: JSON.stringify(log),
-          timestamp: newLog.createdAt,
-        });
-      } catch (err) {
-        console.warn('[Supabase] Audit log insert failed:', err);
+      const { error } = await supabase.from('audit_logs').insert({
+        id: newLog.id,
+        order_id: newLog.orderId,
+        action: newLog.actionDescription,
+        performed_by_id: newLog.userId,
+        performed_by_name: newLog.userName,
+        performed_by_role: newLog.userRole,
+        details: newLog,
+        conflict_resolution: newLog.conflictResolution || 'NONE',
+        timestamp: newLog.createdAt,
+      });
+      if (error) {
+        console.error('[Database] Audit record insert failed.', error.code || 'UNKNOWN');
+        throw new Error('The audit record could not be durably saved.');
       }
+      return newLog;
     }
+    if (IS_PRODUCTION_RUNTIME) throw new Error('Durable server database is unavailable. Audit writes are blocked.');
+    this.state.auditLogs.unshift(newLog);
+    const order = this.state.orders.find(o => o.id === newLog.orderId);
+    if (order) order.auditLogs = [...(order.auditLogs || []), newLog];
+    this.saveToFile();
     return newLog;
   }
 
   public async getAuditLogs(orderId?: string): Promise<AuditLog[]> {
-    if (orderId) {
-      return this.state.auditLogs.filter(l => (l as any).orderId === orderId);
+    const supabase = getSupabase();
+    if (supabase) {
+      let query = supabase.from('audit_logs').select('*').order('timestamp', { ascending: false });
+      if (orderId) query = query.eq('order_id', orderId);
+      const { data, error } = await query;
+      if (error) {
+        console.error('[Database] Audit log query failed.', error.code || 'UNKNOWN');
+        throw new Error('Audit records could not be read from the durable database.');
+      }
+      return (data || []).map((row: any) => {
+        const details = row.details && typeof row.details === 'object' ? row.details : {};
+        return {
+          ...details,
+          id: row.id,
+          orderId: row.order_id || details.orderId,
+          actionDescription: row.action || details.actionDescription || '',
+          userId: row.performed_by_id || details.userId || 'SYSTEM',
+          userName: row.performed_by_name || details.userName || 'System',
+          userRole: row.performed_by_role || details.userRole || 'ADMIN',
+          createdAt: row.timestamp || details.createdAt,
+        } as AuditLog;
+      });
     }
-    return this.state.auditLogs;
+    if (IS_PRODUCTION_RUNTIME) throw new Error('Durable server database is unavailable. Audit reads are blocked.');
+    return orderId ? this.state.auditLogs.filter(log => log.orderId === orderId) : [...this.state.auditLogs];
   }
 
   public async getDetailedStatus(): Promise<{
