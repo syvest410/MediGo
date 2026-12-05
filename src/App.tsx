@@ -39,7 +39,6 @@ import { useLanguage } from './context/LanguageContext';
 import { Order, Role, OrderStatus, User } from './types';
 import { offlineQueue } from './lib/offlineQueue';
 import { apiFetch, parseJsonSafe } from './lib/apiFetch';
-import { emailForwardingStore } from './lib/emailForwardingStore';
 
 // Skip to Content accessible link
 const SkipToContent: React.FC<{ isDe: boolean }> = ({ isDe }) => (
@@ -196,9 +195,6 @@ export default function App() {
         const data = await parseJsonSafe(res);
         if (data?.order) {
           setOrders(prev => prev.map(o => o.id === orderId ? data.order : o));
-          if (targetStatus === 'DELIVERED') {
-            emailForwardingStore.triggerOrderCompletedForwarding(data.order);
-          }
         }
       } else {
         const errData = await parseJsonSafe(res);
