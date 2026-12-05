@@ -102,7 +102,7 @@ export const AuditTrailViewer: React.FC<AuditTrailViewerProps> = ({ orders, sele
                   <td className="p-3 text-slate-400 text-[11px]">
                     <div className="flex items-center space-x-1">
                       <MapPin className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>{log.gpsLatitude.toFixed(4)}, {log.gpsLongitude.toFixed(4)}</span>
+                      <span>{typeof log.gpsLatitude === 'number' && typeof log.gpsLongitude === 'number' ? `${log.gpsLatitude.toFixed(4)}, ${log.gpsLongitude.toFixed(4)}` : (isDe ? 'Nicht erfasst' : 'Not captured')}</span>
                     </div>
                   </td>
 
@@ -115,7 +115,7 @@ export const AuditTrailViewer: React.FC<AuditTrailViewerProps> = ({ orders, sele
                     ) : (
                       <span className="text-amber-400 text-[10px] font-semibold flex items-center space-x-1">
                         <Database className="w-3.5 h-3.5" />
-                        <span>{isDe ? 'Lokale Warteschlange' : 'Local Queue'}</span>
+                        <span>{isDe ? 'Serverprotokoll' : 'Server record'}</span>
                       </span>
                     )}
                   </td>
