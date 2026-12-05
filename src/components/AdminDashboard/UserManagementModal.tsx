@@ -1043,7 +1043,7 @@ Login URL: ${window.location.origin}`;
                       }}
                       disabled={isVerifyingDb}
                       className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs flex items-center space-x-1.5 transition-all border border-slate-700 font-medium"
-                      title="Re-query Supabase to check if tables exist"
+                      title="Check server database tables and readiness"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${isVerifyingDb ? 'animate-spin' : ''}`} />
                       <span>{isVerifyingDb ? 'Checking...' : 'Check Connection'}</span>
@@ -1051,18 +1051,22 @@ Login URL: ${window.location.origin}`;
 
                     <span
                       className={`px-2.5 py-1 rounded-full text-xs font-mono font-bold ${
-                        dbStatus?.tablesCreated
+                        dbStatus?.tablesCreated && dbStatus.existingDataReviewed !== false
                           ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
-                          : dbStatus?.supabaseConfigured
-                          ? 'bg-amber-950 text-amber-300 border border-amber-800 animate-pulse'
-                          : 'bg-slate-900 text-slate-400 border border-slate-800'
+                          : dbStatus?.tablesCreated
+                            ? 'bg-amber-950 text-amber-300 border border-amber-800'
+                            : dbStatus?.supabaseConfigured
+                              ? 'bg-amber-950 text-amber-300 border border-amber-800'
+                              : 'bg-rose-950 text-rose-300 border border-rose-800'
                       }`}
                     >
-                      {dbStatus?.tablesCreated
-                        ? 'Connected & Tables Active'
-                        : dbStatus?.supabaseConfigured
-                        ? 'Connected (Tables Missing)'
-                        : 'Standby: Local Storage'}
+                      {dbStatus?.tablesCreated && dbStatus.existingDataReviewed !== false
+                        ? (isDe ? 'Tabellen verfügbar' : 'Tables available')
+                        : dbStatus?.tablesCreated && dbStatus.existingDataReviewed === false
+                          ? (isDe ? 'Datenprüfung erforderlich' : 'Existing data review required')
+                          : dbStatus?.supabaseConfigured
+                            ? (isDe ? 'Tabellen fehlen' : 'Tables missing')
+                            : (isDe ? 'Datenbank nicht verfügbar' : 'Database unavailable')}
                     </span>
                   </div>
                 </div>
@@ -1076,7 +1080,21 @@ Login URL: ${window.location.origin}`;
                         Supabase Project Connected, but Database Tables Have Not Been Created Yet
                       </p>
                       <p className="text-[11px] text-amber-200/90 leading-relaxed">
-                        The backend successfully verified connection to your project (<code>{dbStatus.supabaseUrl}</code>), but PostgreSQL tables <code>public.users</code> and <code>public.orders</code> do not exist yet. Please run the SQL migration script below in your Supabase SQL Editor.
+                        The server database is configured, but one or more required tables are missing. Review and apply the SQL migration in your Supabase SQL Editor.
+                      </p>
+                    </div>
+                  </div>
+                ) : dbStatus?.tablesCreated && dbStatus.existingDataReviewed === false ? (
+                  <div className="bg-amber-950/60 border border-amber-700/80 p-3 rounded-lg flex items-start space-x-3 text-amber-200">
+                    <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <p className="font-bold text-xs text-amber-300">
+                        {isDe ? 'Bestehende Datenprüfung nicht bestätigt' : 'Existing database data has not been reviewed'}
+                      </p>
+                      <p className="text-[11px] leading-relaxed">
+                        {isDe
+                          ? 'Die Datenbank ist erreichbar. Benutzer-, Einrichtungs-, Auftrags- und Auditdaten bleiben verborgen, bis der Betreiber echte Datensätze von alten Testdaten unterschieden und MEDIGO_EXISTING_DATA_REVIEWED=true gesetzt hat. Keine Datensätze werden automatisch gelöscht.'
+                          : 'The database is reachable. User, facility, shipment and audit records remain hidden until the owner has distinguished genuine records from legacy test data and set MEDIGO_EXISTING_DATA_REVIEWED=true. No records are automatically deleted.'}
                       </p>
                     </div>
                   </div>
@@ -1085,7 +1103,7 @@ Login URL: ${window.location.origin}`;
                     <Check className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
                     <div>
                       <p className="font-bold text-xs text-emerald-300">
-                        Supabase PostgreSQL Tables Verified & Synchronized
+                        {isDe ? 'Erforderliche Datenbanktabellen erreichbar' : 'Required database tables are reachable'}
                       </p>
                       <p className="text-[11px] text-emerald-200/90">
                         {isDe ? 'Die erforderlichen Datenbanktabellen sind erreichbar. Bestehende Datensätze bleiben bis zur gesonderten Betreiberprüfung gesperrt.' : 'Required database tables are reachable. Existing records remain hidden until the owner completes the separate data review.'}
@@ -1104,9 +1122,9 @@ Login URL: ${window.location.origin}`;
                     <span className="text-base font-bold text-white font-mono">{dbStatus?.orderCount || 0}</span>
                   </div>
                   <div className="bg-slate-900 p-2.5 rounded-lg border border-slate-800 col-span-2">
-                    <span className="text-[10px] text-slate-500 block">Supabase Endpoint</span>
-                    <span className="text-xs font-mono text-cyan-400 truncate block">
-                      {dbStatus?.supabaseUrl || 'Standby (Provide SUPABASE_URL in Settings)'}
+                    <span className="text-[10px] text-slate-500 block">{isDe ? 'Serververbindung' : 'Server connection'}</span>
+                    <span className="text-xs font-mono text-slate-300 truncate block">
+                      {dbStatus?.supabaseConfigured ? (isDe ? 'Serverseitige Zugangsdaten konfiguriert' : 'Server-side credentials configured') : (isDe ? 'Nicht konfiguriert' : 'Not configured')}
                     </span>
                   </div>
                 </div>
