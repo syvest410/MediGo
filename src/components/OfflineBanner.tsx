@@ -1,62 +1,43 @@
 import React from 'react';
-import { WifiOff, RefreshCw, Database } from 'lucide-react';
+import { AlertCircle, Trash2, WifiOff } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 
 interface OfflineBannerProps {
   isOffline: boolean;
   pendingCount: number;
-  onSyncNow: () => void;
+  onClearLegacyQueue: () => void;
 }
 
-export const OfflineBanner: React.FC<OfflineBannerProps> = ({ isOffline, pendingCount, onSyncNow }) => {
+export const OfflineBanner: React.FC<OfflineBannerProps> = ({ isOffline, pendingCount, onClearLegacyQueue }) => {
   const { language } = useLanguage();
   const isDe = language === 'de';
-
   if (!isOffline && pendingCount === 0) return null;
 
   return (
-    <div className={`px-4 py-2.5 text-xs font-medium border-b flex flex-col sm:flex-row items-center justify-between gap-2 shadow-sm ${
-      isOffline 
-        ? 'bg-amber-900/90 text-amber-100 border-amber-700' 
-        : 'bg-blue-900/90 text-blue-100 border-blue-700'
-    }`}>
-      <div className="flex items-center space-x-2">
-        {isOffline ? (
-          <WifiOff className="w-4 h-4 text-amber-300 animate-pulse shrink-0" />
-        ) : (
-          <Database className="w-4 h-4 text-blue-300 shrink-0" />
-        )}
-        <span>
-          {isOffline ? (
-            <strong>{isDe ? 'Klinik-Kellermodus aktiv: ' : 'Hospital Basement Mode Active: '}</strong>
-          ) : (
-            <strong>{isDe ? 'Offline-Warteschlange ausstehend: ' : 'Offline Queue Pending: '}</strong>
+    <section className="px-4 py-3 border-b border-amber-700 bg-amber-950/90 text-amber-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex items-start gap-2 text-xs">
+        {isOffline ? <WifiOff className="h-4 w-4 mt-0.5 shrink-0 text-amber-300"/> : <AlertCircle className="h-4 w-4 mt-0.5 shrink-0 text-amber-300"/>}
+        <div className="space-y-1">
+          {isOffline && (
+            <p className="font-bold">{isDe ? 'Keine Netzwerkverbindung' : 'No network connection'}</p>
           )}
-          {isOffline 
-            ? (isDe
-                ? 'Kein Mobilfunknetz erkannt. Scans, Signaturen und Statusänderungen werden lokal in der IndexedDB gesichert.'
-                : 'No cellular network detected. Scans, signatures, and state changes are saved locally to IndexedDB.')
-            : (isDe
-                ? `${pendingCount} lokal gespeicherte Aktion(en) warten auf die Synchronisation mit der Zentrale.`
-                : `${pendingCount} item(s) stored locally are waiting to be synchronized with the central server.`)
-          }
-        </span>
+          <p className="leading-5">
+            {isOffline
+              ? (isDe ? 'Operative Aktionen sind deaktiviert. MediGo speichert keine neuen Proben- oder Übergabeaktionen zur späteren Übertragung.' : 'Operational actions are disabled. MediGo does not save new specimen or custody events for later transmission.')
+              : ''}
+            {pendingCount > 0
+              ? (isDe
+                ? `${pendingCount} alte Warteschlangen-Einträge aus einer früheren Version liegen noch in diesem Browser. Sie werden nicht übertragen. Prüfen Sie sie und löschen Sie sie nur, wenn sie nicht mehr benötigt werden.`
+                : `${pendingCount} legacy queue item(s) from an earlier version remain in this browser. They will not be transmitted. Review them and clear them only when they are no longer required.`)
+              : ''}
+          </p>
+        </div>
       </div>
-
-      <div className="flex items-center space-x-2">
-        {pendingCount > 0 && (
-          <span className="bg-amber-950 text-amber-200 border border-amber-600 px-2 py-0.5 rounded text-[11px]">
-            {pendingCount} {isDe ? 'Aktion(en) in Warteschlange' : 'action(s) queued'}
-          </span>
-        )}
-        <button
-          onClick={onSyncNow}
-          className="bg-slate-800 hover:bg-slate-700 text-white px-2.5 py-1 rounded border border-slate-600 flex items-center space-x-1 transition-all"
-        >
-          <RefreshCw className="w-3 h-3" />
-          <span>{isDe ? 'Jetzt synchronisieren' : 'Sync Queue'}</span>
+      {pendingCount > 0 && (
+        <button onClick={onClearLegacyQueue} className="inline-flex items-center justify-center gap-2 rounded-lg border border-amber-600 bg-amber-900 hover:bg-amber-800 px-3 py-2 text-xs font-semibold min-h-[40px]">
+          <Trash2 className="h-3.5 w-3.5"/>{isDe ? 'Lokale Alt-Einträge löschen' : 'Clear local legacy entries'}
         </button>
-      </div>
-    </div>
+      )}
+    </section>
   );
 };
