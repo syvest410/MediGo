@@ -6,7 +6,7 @@
 
 For one direct B2B courier run, calculate a fully loaded cost base:
 
-`direct cost = owner working time + total vehicle kilometres + allocated monthly overhead + supplies + temperature-control allowance + additional-box handling`
+`direct cost = owner working time + total vehicle kilometres + allocated monthly overhead + supplies + temperature-control allowance + additional-box handling + job-specific extra costs`
 
 Then:
 
@@ -27,6 +27,7 @@ Inputs:
 - 1.5 total working hours
 - 1 specimen box
 - temperature-control cost allowance included
+- €0.00 job-specific extra costs in this example
 - weekday, no express surcharge
 
 Current illustrative cost assumptions (replace with actual quotations and observed data):
@@ -35,6 +36,7 @@ Current illustrative cost assumptions (replace with actual quotations and observ
 - monthly fixed overhead: €600 across 40 billable jobs
 - supplies/handling: €6/job
 - temperature-control allowance: €8/job
+- job-specific costs (parking/tolls/external handling): €0 for this example only
 - risk reserve: 10%
 - target gross margin: 15%
 - minimum net price: €75
@@ -49,6 +51,7 @@ Calculation:
 | Allocated fixed overhead (€600 ÷ 40) | €15.00 |
 | Supplies / handling | €6.00 |
 | Temperature-control allowance | €8.00 |
+| Job-specific extras (parking/tolls/other) | €0.00 |
 | **Estimated direct cost** | **€96.50** |
 | Risk reserve (10%) | €9.65 |
 | Cost including reserve | €106.15 |
@@ -69,12 +72,20 @@ The 15% gross margin is a fraction of the selling price, not a 15% markup on cos
 7. Confirm whether the business is standard VAT-taxable or qualifies for §19 UStG. Leave VAT unconfirmed until a tax adviser verifies actual eligibility and the planned year’s turnover.
 8. Only after these checks, prepare a written pilot offer with scope, excluded goods, service hours, route/time window, wait-time rules, surcharge rules, liability/insurance, cancellation, invoicing and payment terms.
 
-## Public price references — context only
+## Market validation — no assumed benchmark
 
-These published offers are not like-for-like: they may use different vehicle classes, route definitions, temperature capabilities, response times, waiting-time rules and insurance. They should not be treated as a general market average or a recommendation for MediGo.
+Do not use the example above as a market price. Public courier prices often bundle different vehicle classes, response times, waiting-time rules, packaging, temperature control and liability. The previous draft references to individual advertised prices are not verified current quotes and have been removed.
 
-- Wanderfalke Kurier publishes direct-run examples from Wiesbaden: around €154.88 net for a 12 km Wiesbaden–Taunusstein route and around €156.86 net for a 14 km Wiesbaden–Mainz route (page marked 26 September 2026). Verify the live price page and conditions before relying on it: https://wanderfalke-kurier.de/kurierdienst/wiesbaden
-- KurierPoint in Kronberg describes laboratory/specimen direct transports and invites route-based enquiries, but does not publish an equivalent fixed price: https://www.kurierpoint.de/dienstleistunge/proben-transporte
-- Logisticoo describes broader medical-transport benchmarks of about €1.10/km for a Sprinter, €1.45/km for a 7.5 t vehicle and €1.95/km for a full truck (±15%), plus cooling, night/weekend and other supplements. Its example of a refrigerated Berlin–Leipzig run is a longer, different vehicle/service case; not a Wiesbaden local-courier comparator: https://www.logisticoo.com/transportloesungen/medizintransport
+Before agreeing a pilot rate, request at least three written, comparable B2B quotations for the same route basket and service scope. Record:
+- pickup and delivery postcodes and total vehicle kilometres (including empty return),
+- service window and response time,
+- waiting-time allowance and subsequent waiting fee,
+- packaging and temperature equipment included or excluded,
+- cargo restrictions and responsibility for classification/packaging,
+- insurance scope and liability limits,
+- weekend/night/holiday charges, cancellations and failed pickup,
+- net price, VAT treatment and any minimum order or monthly retainer.
 
-**Decision rule:** no automatic pricing for a route until its full vehicle kilometres, work time, handling conditions and tax treatment have been verified. No sample customer contracts or invoice generation are enabled.
+Do not imply that a competitor's public rate proves the market will accept the MediGo calculation.
+
+**Decision rule:** no automatic pricing for a route until its full vehicle kilometres, work time, handling conditions, job-specific extra costs and tax treatment have been verified. No sample customer contracts or invoice generation are enabled.
