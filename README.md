@@ -46,7 +46,14 @@ npm install
 
 ### 4. Database Setup & Migrations
 To initialize the database schema in Supabase Postgres:
-1. Apply the migration scripts in `supabase-schema.sql` inside the Supabase SQL editor.
+1. Review and apply `supabase-schema.sql` inside the Supabase SQL editor.
+2. **Existing-project caution:** the migration is non-destructive and preserves existing rows. It removes new automatic demo seeding, but does not delete organizations/users/orders inserted by an earlier version of this schema. Review any existing facilities, accounts, retention policies and shipment records in your Supabase project before using the system. Keep real records; explicitly identify and remove only verified test data through a separate reviewed cleanup plan.
+3. Run Prisma client generation if you use the Prisma tooling:
+   ```bash
+   npx prisma generate
+   ```
+
+
 2. Run Prisma client generation:
    ```bash
    npx prisma generate
