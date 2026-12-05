@@ -206,7 +206,7 @@ export const CreateOrderSchema = z.object({
   specimenBoxCount: z.number().int().positive().max(500).default(1),
   barcodeList: z.array(z.string().min(1).max(100)).min(1, 'At least one barcode is required.'),
   specialNotes: z.string().max(1000).optional(),
-  p650Verified: z.boolean().default(true),
+  p650Verified: z.boolean().default(false),
   createdById: z.string().max(100).optional(),
   createdByOrg: z.string().max(100).optional(),
   driverId: z.string().max(100).optional(),
