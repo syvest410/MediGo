@@ -1085,6 +1085,9 @@ class DatabaseService {
   }
 
   private async persistOrder(operation: 'create' | 'update', order: Order, auditLog?: AuditLog, expectedUpdatedAt?: string): Promise<Order> {
+    if (IS_PRODUCTION_RUNTIME && !auditLog) {
+      throw new Error('A server-generated audit event is required for every production shipment mutation.');
+    }
     const supabase = getSupabase();
     if (supabase) {
       const orderToSave: Order = {
