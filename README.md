@@ -29,7 +29,7 @@ The code defaults are illustrative starting assumptions only: €35/hour owner l
 
 Public competitor prices are not included as a benchmark. Published offers are not like-for-like: they can differ in vehicle class, response time, route distance, waiting time, temperature control, cargo restrictions and insurance. Before setting a pilot rate, request at least three written quotations for the same defined route basket and service scope, and compare the included/excluded services. See `docs/PILOT-PRICING-ASSUMPTIONS.md` for the comparison checklist.
 
-VAT is deliberately `UNCONFIRMED` in the calculator. Do not issue gross prices or invoices until the business's actual VAT treatment is confirmed. Standard taxable supplies are generally subject to 19% under § 12 UStG; the small-business scheme in § 19 UStG has separate turnover conditions and different invoice treatment. Confirm eligibility and invoice wording with a tax adviser.
+VAT is deliberately `UNCONFIRMED` in the calculator. Do not issue gross prices or invoices until the business's actual VAT treatment is confirmed. Standard taxable supplies are generally subject to 19% under § 12 UStG. For § 19 UStG, an ongoing business generally has a prior-year €25,000 threshold and current-year €100,000 threshold; for the year a business activity is commenced, the relevant limit is generally €25,000, not €100,000. Confirm total turnover, other business activity, eligibility and invoice wording with a tax adviser.
 
 ## Legal and privacy publication checklist
 
