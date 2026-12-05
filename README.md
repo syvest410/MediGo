@@ -52,6 +52,23 @@ To initialize the database schema in Supabase Postgres:
    npx prisma generate
    ```
 
+### 5. One-time First Administrator Setup
+
+The production database is intentionally not seeded with fictional users, clinics, laboratories or orders. After applying `supabase-schema.sql` and configuring `SUPABASE_URL` plus a server-only `SUPABASE_SERVICE_ROLE_KEY`, create the first administrator from a trusted local shell:
+
+```bash
+MEDIGO_BOOTSTRAP_ADMIN_EMAIL="your-real-admin@example.de" \
+MEDIGO_BOOTSTRAP_ADMIN_NAME="Your real name" \
+MEDIGO_BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -base64 36)" \
+npm run bootstrap:admin
+```
+
+The script refuses to run when an administrator already exists. The initial account is flagged to change its password at first login. Do not put the service-role key or bootstrap password in frontend variables, source control, or client-side configuration. Remove the bootstrap environment values after the one-time run.
+
+### 6. Production shipment status
+
+Production shipment creation, transition, custody, pre-trip and temperature endpoints are intentionally locked. They remain unavailable until the real-world operating model, carrier and sender responsibilities, insurance, transport procedures, sensor evidence and applicable legal controls have been independently reviewed. A database connection alone does not authorise real specimen transport. Do not enable live transport by adding an environment variable.
+
 ### 5. Running the Application
 ```bash
 # Start development server (Express backend + Vite frontend)
@@ -67,8 +84,8 @@ npm run build
 npm start
 ```
 
-### 6. Running Security & Regression Test Suites
-MediGo includes an automated 107-test security verification suite covering authorization, IDOR, brute-force throttling, refresh token reuse, and CSRF protection:
+### 7. Running Security & Regression Test Suites
+The repository includes an automated security test suite covering authorization, IDOR, brute-force throttling, refresh token reuse and CSRF protection. Run it before release:
 ```bash
 npm test
 ```
