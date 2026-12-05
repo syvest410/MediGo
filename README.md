@@ -23,12 +23,13 @@ The tariff calculator is a **cost-plus planning tool**, not a public tariff or b
 
 The code defaults are illustrative starting assumptions only: €35/hour owner labour allocation, €0.50/km vehicle running cost, €600 monthly fixed overhead, 40 billable jobs/month, €6 supplies/handling per job, €8 temperature-control allowance (when selected), 10% risk reserve, 15% target gross margin and a €75 net minimum charge. Replace these with actual cost quotes and observed pilot-route data before using them for any customer proposal. Markups are commercial assumptions, not statutory entitlements.
 
-The public market references are not directly comparable because services, vehicle class, response times, temperature control and route structure differ. One local courier publishes Wiesbaden-origin direct-run prices (including roughly €155 net for a 12 km Taunusstein route and roughly €157 net for a 14 km Mainz route, standard service without weekend or extras; page dated 26 September 2026). A specialist laboratory-probe courier in Kronberg instead requests route details to prepare a quote, without publishing a fixed price. These references are context only, not a price recommendation or proof of demand:
-- Wanderfalke Kurier: https://wanderfalke-kurier.de/kurierdienst/wiesbaden
-- KurierPoint – Proben-Transporte: https://www.kurierpoint.de/dienstleistunge/proben-transporte
-- Logisticoo – Medizintransport: https://www.logisticoo.com/transportloesungen/medizintransport
+Public competitor prices are not included as a benchmark. Published offers are not like-for-like: they can differ in vehicle class, response time, route distance, waiting time, temperature control, cargo restrictions and insurance. Before setting a pilot rate, request at least three written quotations for the same defined route basket and service scope, and compare the included/excluded services. See `docs/PILOT-PRICING-ASSUMPTIONS.md` for the comparison checklist.
 
 VAT is deliberately `UNCONFIRMED` in the calculator. Do not issue gross prices or invoices until the business's actual VAT treatment is confirmed. Standard taxable supplies are generally subject to 19% under § 12 UStG; the small-business scheme in § 19 UStG has separate turnover conditions and different invoice treatment. Confirm eligibility and invoice wording with a tax adviser.
+
+## Legal and privacy publication checklist
+
+See [docs/COMPANY-LEGAL-PRIVACY-CHECKLIST.md](docs/COMPANY-LEGAL-PRIVACY-CHECKLIST.md) for the actual company records, DDG details, GDPR Articles 13/14 work, German B2B marketing rules and processor-verification tasks. It is an internal checklist, not a substitute for legal review.
 
 ## Pricing worksheet
 
