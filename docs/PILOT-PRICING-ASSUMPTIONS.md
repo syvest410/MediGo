@@ -73,7 +73,7 @@ The 15% gross margin is a fraction of the selling price, not a 15% markup on cos
 4. Measure actual round-trip kilometres and door-to-door staff hours on a lawful dry-run route without real specimens.
 5. Calculate realistic billable jobs/month. Do not divide fixed costs by a hoped-for volume; use a conservative route pilot and include unpaid sales/admin time.
 6. Confirm who classifies, packages, marks, documents and releases each consignment; do not assume all specimens can be carried under P650.
-7. Confirm whether the business is standard VAT-taxable or qualifies for §19 UStG. The current §19 test includes a prior-calendar-year turnover limit of €25,000 and a current-calendar-year limit of €100,000; leave VAT unconfirmed until a tax adviser verifies the actual turnover calculation and eligibility.
+7. Confirm whether the business is standard VAT-taxable or qualifies for §19 UStG. For an ongoing business, the law tests prior-calendar-year turnover (not more than €25,000) and current-calendar-year turnover (not more than €100,000). In the year the business activity is commenced, the special commencement-year threshold is generally €25,000; the €100,000 threshold does not replace it in that first year. The total-turnover calculation, other business activity and any prior registration/election matter. Leave VAT unconfirmed until a tax adviser verifies actual eligibility and invoice wording.
 8. Only after these checks, prepare a written pilot offer with scope, excluded goods, service hours, route/time window, wait-time rules, surcharge rules, liability/insurance, cancellation, invoicing and payment terms.
 
 ## Market validation — no assumed benchmark
