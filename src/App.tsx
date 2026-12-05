@@ -63,7 +63,7 @@ export default function App() {
   const [dashboardTab, setDashboardTab] = useState<'ORDERS' | 'MAP' | 'TARIFF_HOLIDAYS' | 'OPERATIONAL_MODES' | 'VACATION' | 'TELEMETRY' | 'AUDIT' | 'EXPORTS' | 'EMAIL_FORWARDING'>('ORDERS');
   
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(orders[0] || null);
-  const [isOffline, setIsOffline] = useState<boolean>(offlineQueue.isForceOffline());
+  const [isOffline, setIsOffline] = useState<boolean>(() => typeof navigator !== 'undefined' && !navigator.onLine);
   const [pendingCount, setPendingCount] = useState<number>(offlineQueue.getPendingCount());
   const [activeBreachesCount, setActiveBreachesCount] = useState<number>(0);
   const [isTempGuideOpen, setIsTempGuideOpen] = useState<boolean>(false);
@@ -122,12 +122,20 @@ export default function App() {
     setIsNightShift(prev => !prev);
   };
 
-  // Sync offline queue listener
+  // Observe actual browser connectivity; offline simulation and custody replay are disabled.
   useEffect(() => {
-    const unsubscribe = offlineQueue.subscribe(() => {
-      setPendingCount(offlineQueue.getPendingCount());
-      setIsOffline(offlineQueue.isForceOffline());
-    });
+    const updateNetworkStatus = () => setIsOffline(typeof navigator !== 'undefined' && !navigator.onLine);
+    window.addEventListener('online', updateNetworkStatus);
+    window.addEventListener('offline', updateNetworkStatus);
+    return () => {
+      window.removeEventListener('online', updateNetworkStatus);
+      window.removeEventListener('offline', updateNetworkStatus);
+    };
+  }, []);
+
+  // Keep the count of legacy browser-stored entries for explicit operator review only.
+  useEffect(() => {
+    const unsubscribe = offlineQueue.subscribe(() => setPendingCount(offlineQueue.getPendingCount()));
     return () => unsubscribe();
   }, []);
 
@@ -226,10 +234,12 @@ export default function App() {
     }
   };
 
-  // Manual Sync
-  const handleManualSync = async () => {
-    await offlineQueue.syncQueue();
-    fetchOrders();
+  // Legacy browser queue entries are never uploaded. Clear only after the owner has reviewed them.
+  const handleClearLegacyQueue = () => {
+    const message = isDe
+      ? 'Die alten lokalen Warteschlangen-Einträge auf diesem Gerät endgültig löschen? Es wird nichts an den Server übertragen.'
+      : 'Permanently clear the old local queue entries on this device? Nothing will be uploaded to the server.';
+    if (window.confirm(message)) offlineQueue.clearQueue();
   };
 
   // Handle Driver Claiming an Open Order
@@ -350,11 +360,7 @@ export default function App() {
         currentUser={currentUser}
         viewMode={viewMode}
         setViewMode={setViewMode}
-        isOffline={isOffline}
-        setIsOffline={setIsOffline}
-        pendingCount={pendingCount}
         activeBreachesCount={activeBreachesCount}
-        onManualSync={handleManualSync}
         onOpenTempGuide={() => setIsTempGuideOpen(true)}
         onOpenMobileInstall={() => setIsMobileInstallOpen(true)}
         onOpenLoginPortal={() => setIsLoginModalOpen(true)}
@@ -373,7 +379,7 @@ export default function App() {
       <OfflineBanner
         isOffline={isOffline}
         pendingCount={pendingCount}
-        onSyncNow={handleManualSync}
+        onClearLegacyQueue={handleClearLegacyQueue}
       />
 
       {/* Main Body Layout */}
