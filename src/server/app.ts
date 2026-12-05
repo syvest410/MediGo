@@ -1097,6 +1097,7 @@ app.post('/api/orders/:id/transition', requireLiveShipmentOperations, requireAut
     }
 
     const previousStatus = existingOrder.status;
+    const previousUpdatedAt = existingOrder.updatedAt;
 
     // Apply status update
     existingOrder.status = targetStatus as any;
@@ -1155,7 +1156,7 @@ app.post('/api/orders/:id/transition', requireLiveShipmentOperations, requireAut
       gpsLatitude: coords?.lat,
       gpsLongitude: coords?.lng,
       deviceId: deviceId || 'SERVER',
-    });
+    }, previousUpdatedAt);
 
     res.json({
       success: true,
@@ -1185,6 +1186,7 @@ app.post('/api/orders/:id/claim', requireLiveShipmentOperations, requireRole('DR
       });
     }
 
+    const previousUpdatedAt = order.updatedAt;
     order.driverId = user.id;
     order.driverName = user.name;
     if (user.vehicleRegNumber) {
@@ -1201,7 +1203,7 @@ app.post('/api/orders/:id/claim', requireLiveShipmentOperations, requireRole('DR
       userName: user.name,
       userRole: user.role,
       deviceId: 'SERVER',
-    });
+    }, previousUpdatedAt);
 
     res.json({
       success: true,
@@ -1242,6 +1244,7 @@ app.patch('/api/orders/:id', requireLiveShipmentOperations, requireRole('ADMIN',
       }
     }
 
+    const previousUpdatedAt = existingOrder.updatedAt;
     const updatedOrder = await dbService.updateOrder(id, { ...existingOrder, ...updates }, {
       orderId: id,
       previousState: existingOrder.status,
@@ -1251,7 +1254,7 @@ app.patch('/api/orders/:id', requireLiveShipmentOperations, requireRole('ADMIN',
       userName: req.user!.name,
       userRole: req.user!.role,
       deviceId: 'SERVER',
-    });
+    }, previousUpdatedAt);
 
     res.json(sanitizeOrderForRole(updatedOrder || existingOrder, req.user!.role));
   } catch (err: any) {
@@ -1295,6 +1298,7 @@ app.post('/api/orders/:id/pre-trip-check', requireLiveShipmentOperations, requir
       });
     }
 
+    const previousUpdatedAt = order.updatedAt;
     order.preTripCheck = checkData as any;
     order.status = 'PRE_TRIP_CHECK';
     order.updatedAt = new Date().toISOString();
@@ -1308,7 +1312,7 @@ app.post('/api/orders/:id/pre-trip-check', requireLiveShipmentOperations, requir
       userName: user.name,
       userRole: user.role,
       deviceId: 'SERVER',
-    });
+    }, previousUpdatedAt);
 
     res.json(sanitizeOrderForRole(updated || order, user.role));
   } catch (err: any) {
