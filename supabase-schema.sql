@@ -225,6 +225,10 @@ DECLARE
   v_order_id TEXT;
   v_saved_payload JSONB;
 BEGIN
+  IF p_audit IS NULL THEN
+    RAISE EXCEPTION 'audit event is required for shipment persistence';
+  END IF;
+
   v_order_id := NULLIF(p_order ->> 'id', '');
   IF v_order_id IS NULL THEN
     RAISE EXCEPTION 'shipment id is required';
