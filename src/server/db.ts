@@ -881,91 +881,135 @@ class DatabaseService {
   public async getAllOrganizations(): Promise<Organization[]> {
     const supabase = getSupabase();
     if (supabase) {
-      try {
-        const { data, error } = await supabase
-          .from('organizations')
-          .select('*')
-          .order('name', { ascending: true });
-
-        if (!error && data && data.length > 0) {
-          return data.map((d: any) => ({
-            id: d.id,
-            name: d.name,
-            type: d.type,
-            contractNumber: d.contract_number || d.contractNumber || undefined,
-            addressStreet: d.address_street || d.addressStreet || '',
-            postalCode: d.postal_code || d.postalCode || '',
-            city: d.city || '',
-            state: d.state || 'HE',
-            contactPhone: d.contact_phone || d.contactPhone || '',
-            contactEmail: d.contact_email || d.contactEmail || '',
-            active: d.active !== false,
-            createdAt: d.created_at,
-            updatedAt: d.updated_at,
-          }));
-        }
-      } catch (err) {
-        console.warn('[Database] Supabase fetch organizations failed, using local store:', err);
+      const { data, error } = await supabase
+        .from('organizations')
+        .select('*')
+        .order('name', { ascending: true });
+      if (error) {
+        console.error('[Database] Organization list query failed.', error.code || 'UNKNOWN');
+        if (IS_PRODUCTION_RUNTIME) throw new Error('Facility records could not be read from the durable database.');
+      } else if (Array.isArray(data)) {
+        return data.map((row: any) => ({
+          id: row.id,
+          name: row.name,
+          type: row.type,
+          contractNumber: row.contract_number || undefined,
+          addressStreet: row.address_street || '',
+          postalCode: row.postal_code || '',
+          city: row.city || '',
+          state: row.state || 'HE',
+          contactPhone: row.contact_phone || '',
+          contactEmail: row.contact_email || '',
+          active: row.active !== false,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+        }));
       }
+    } else if (IS_PRODUCTION_RUNTIME) {
+      throw new Error('Durable server database is unavailable. Facility reads are blocked.');
     }
-
-    return this.state.organizations || [];
+    return [...(this.state.organizations || [])];
   }
 
   public async upsertOrganization(org: Partial<Organization> & { name: string }): Promise<Organization> {
-    const list = this.state.organizations || [];
-    const existingIndex = list.findIndex(
-      o => (org.id && o.id === org.id) || 
-           (org.contractNumber && o.contractNumber === org.contractNumber) ||
-           o.name.toLowerCase() === org.name.toLowerCase()
-    );
+    const supabase = getSupabase();
+    if (IS_PRODUCTION_RUNTIME && !supabase) {
+      throw new Error('Durable server database is unavailable. Facility writes are blocked.');
+    }
 
+    const requiredFields = {
+      addressStreet: org.addressStreet?.trim() || '',
+      postalCode: org.postalCode?.trim() || '',
+      city: org.city?.trim() || '',
+      contactPhone: org.contactPhone?.trim() || '',
+      contactEmail: org.contactEmail?.trim() || '',
+    };
+    if (IS_PRODUCTION_RUNTIME && Object.values(requiredFields).some(value => !value)) {
+      throw new Error('A real facility address, telephone number and contact email are required before the facility can be registered.');
+    }
+
+    let existing: Organization | undefined;
+    if (supabase) {
+      let lookup = supabase.from('organizations').select('*');
+      if (org.id) lookup = lookup.eq('id', org.id);
+      else if (org.contractNumber) lookup = lookup.eq('contract_number', org.contractNumber);
+      else lookup = lookup.eq('name', org.name.trim());
+      const { data, error } = await lookup.maybeSingle();
+      if (error) {
+        console.error('[Database] Facility lookup failed.', error.code || 'UNKNOWN');
+        throw new Error('The facility record could not be checked in the durable database.');
+      }
+      if (data) {
+        existing = {
+          id: data.id,
+          name: data.name,
+          type: data.type,
+          contractNumber: data.contract_number || undefined,
+          addressStreet: data.address_street || '',
+          postalCode: data.postal_code || '',
+          city: data.city || '',
+          state: data.state || 'HE',
+          contactPhone: data.contact_phone || '',
+          contactEmail: data.contact_email || '',
+          active: data.active !== false,
+          createdAt: data.created_at,
+          updatedAt: data.updated_at,
+        };
+      }
+    } else {
+      existing = this.state.organizations.find(item =>
+        (org.id && item.id === org.id) ||
+        (org.contractNumber && item.contractNumber === org.contractNumber) ||
+        item.name.toLowerCase() === org.name.trim().toLowerCase()
+      );
+    }
+
+    const now = new Date().toISOString();
     const fullOrg: Organization = {
-      id: existingIndex !== -1 ? list[existingIndex].id : (org.id || `ORG-${Date.now().toString().slice(-4)}`),
+      id: existing?.id || org.id || `ORG-${crypto.randomUUID()}`,
       name: org.name.trim(),
-      type: org.type || 'CLINIC',
-      contractNumber: org.contractNumber?.trim() || undefined,
-      addressStreet: org.addressStreet?.trim() || 'Theodor-Stern-Kai 7',
-      postalCode: org.postalCode?.trim() || '60590',
-      city: org.city?.trim() || 'Frankfurt am Main',
-      state: org.state || 'HE',
-      contactPhone: org.contactPhone?.trim() || '+49 69 6301 0',
-      contactEmail: org.contactEmail?.trim() || 'info@medigo-partner.de',
+      type: org.type || existing?.type || 'CLINIC',
+      contractNumber: org.contractNumber?.trim() || existing?.contractNumber || undefined,
+      // Never substitute another facility's address or contact details.
+      addressStreet: requiredFields.addressStreet || existing?.addressStreet || '',
+      postalCode: requiredFields.postalCode || existing?.postalCode || '',
+      city: requiredFields.city || existing?.city || '',
+      state: org.state || existing?.state || 'HE',
+      contactPhone: requiredFields.contactPhone || existing?.contactPhone || '',
+      contactEmail: requiredFields.contactEmail || existing?.contactEmail || '',
       active: org.active !== false,
-      createdAt: existingIndex !== -1 ? list[existingIndex].createdAt : new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      createdAt: existing?.createdAt || now,
+      updatedAt: now,
     };
 
-    if (existingIndex !== -1) {
-      list[existingIndex] = fullOrg;
-    } else {
-      list.push(fullOrg);
+    if (supabase) {
+      const { error } = await supabase.from('organizations').upsert({
+        id: fullOrg.id,
+        name: fullOrg.name,
+        type: fullOrg.type,
+        contract_number: fullOrg.contractNumber || null,
+        address_street: fullOrg.addressStreet,
+        postal_code: fullOrg.postalCode,
+        city: fullOrg.city,
+        state: fullOrg.state,
+        contact_phone: fullOrg.contactPhone,
+        contact_email: fullOrg.contactEmail,
+        active: fullOrg.active,
+        updated_at: fullOrg.updatedAt,
+      }, { onConflict: 'id' });
+      if (error) {
+        console.error('[Database] Facility write failed.', error.code || 'UNKNOWN');
+        throw new Error('The facility record could not be durably saved.');
+      }
+      return fullOrg;
     }
+
+    const list = this.state.organizations || [];
+    const index = list.findIndex(item => item.id === fullOrg.id);
+    if (index >= 0) list[index] = fullOrg;
+    else list.push(fullOrg);
     this.state.organizations = list;
     this.saveToFile();
-
-    const supabase = getSupabase();
-    if (supabase) {
-      try {
-        await supabase.from('organizations').upsert({
-          id: fullOrg.id,
-          name: fullOrg.name,
-          type: fullOrg.type,
-          contract_number: fullOrg.contractNumber,
-          address_street: fullOrg.addressStreet,
-          postal_code: fullOrg.postalCode,
-          city: fullOrg.city,
-          state: fullOrg.state,
-          contact_phone: fullOrg.contactPhone,
-          contact_email: fullOrg.contactEmail,
-          active: fullOrg.active,
-          updated_at: fullOrg.updatedAt,
-        });
-      } catch (err) {
-        console.warn('[Supabase] Error upserting organization:', err);
-      }
-    }
-
     return fullOrg;
   }
 
