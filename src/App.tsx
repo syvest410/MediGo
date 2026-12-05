@@ -402,7 +402,7 @@ export default function App() {
         )}
 
         {/* VIEW MODE 1: CLIENT CLINIC PORTAL */}
-        {viewMode === 'CLIENT_PORTAL' && (currentUser?.role === 'CLIENT_CLINIC' || currentUser?.role === 'DISPATCHER' || currentUser?.role === 'ADMIN') && (
+        {viewMode === 'CLIENT_PORTAL' && (currentUser?.role === 'CLIENT_CLINIC' || currentUser?.role === 'LAB_STAFF' || currentUser?.role === 'ORG_STAFF' || currentUser?.role === 'DISPATCHER' || currentUser?.role === 'ADMIN') && (
           <ClientPortal
             orders={orders}
             onCreateOrder={handleCreateOrder}
