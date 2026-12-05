@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAccessibleModal } from '../../lib/useAccessibleModal';
-import { User, Role, Organization, OrganizationType } from '../../types';
+import { User, Role, Organization } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { apiFetch, parseJsonSafe } from '../../lib/apiFetch';
@@ -62,7 +62,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
   const [vehicleRegNumber, setVehicleRegNumber] = useState('');
   // New facility registration fields. Only actual, verified business contacts belong here.
   const [facilityNameInput, setFacilityNameInput] = useState('');
-  const [facilityRecordType, setFacilityRecordType] = useState<OrganizationType>('LABORATORY');
+  const [facilityRecordType, setFacilityRecordType] = useState<Organization['type']>('LABORATORY');
   const [facilityAgreementRef, setFacilityAgreementRef] = useState('');
   const [facilityStreetInput, setFacilityStreetInput] = useState('');
   const [facilityPostalInput, setFacilityPostalInput] = useState('');
@@ -645,7 +645,7 @@ Login URL: ${window.location.origin}`;
                       </label>
                       <label className="space-y-1">
                         <span className="block text-[11px] font-semibold text-slate-300">{isDe ? 'Einrichtungstyp' : 'Facility type'}</span>
-                        <select value={facilityRecordType} onChange={event => setFacilityRecordType(event.target.value as OrganizationType)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-sm text-white">
+                        <select value={facilityRecordType} onChange={event => setFacilityRecordType(event.target.value as Organization['type'])} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-sm text-white">
                           <option value="LABORATORY">{isDe ? 'Labor' : 'Laboratory'}</option>
                           <option value="CLINIC">{isDe ? 'Klinik' : 'Clinic'}</option>
                           <option value="HOSPITAL">{isDe ? 'Krankenhaus' : 'Hospital'}</option>
