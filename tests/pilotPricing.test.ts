@@ -47,6 +47,16 @@ describe('Wiesbaden pilot cost-plus pricing', () => {
     expect(quote.recommendedNetPriceEur).toBe(141.06);
   });
 
+  it('rejects negative job-specific extra costs instead of hiding them', () => {
+    const quote = calculateDynamicOrderTariff({
+      distanceKm: 30,
+      workingHours: 1.5,
+      additionalJobCostsEur: -1,
+    });
+    expect(quote.isReady).toBe(false);
+    expect(quote.validationErrors).toContain('Additional job-specific costs must be a non-negative amount in EUR.');
+  });
+
   it('requires measured kilometres and working hours instead of substituting averages', () => {
     const quote = calculateDynamicOrderTariff({
       distanceKm: 0,
