@@ -355,7 +355,6 @@ export default function App() {
         setViewMode={setViewMode}
         activeBreachesCount={activeBreachesCount}
         onOpenTempGuide={() => setIsTempGuideOpen(true)}
-        onOpenMobileInstall={() => setIsMobileInstallOpen(true)}
         onOpenLoginPortal={() => setIsLoginModalOpen(true)}
         onOpenUserManagement={() => {
           setIsUserManagementOpen(true);
