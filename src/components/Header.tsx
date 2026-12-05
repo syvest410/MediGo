@@ -27,7 +27,6 @@ import {
   Database 
 } from 'lucide-react';
 import { Role, User } from '../types';
-import { offlineQueue } from '../lib/offlineQueue';
 import { useLanguage } from '../context/LanguageContext';
 import medigoLogoImg from '../assets/images/medigo_logo_1785514597465.jpg';
 
@@ -37,11 +36,7 @@ interface HeaderProps {
   currentUser: User | null;
   viewMode: 'DRIVER_MOBILE' | 'DISPATCH_DASHBOARD' | 'CLIENT_PORTAL' | 'LEGAL_COMPLIANCE' | 'PRISMA_SCHEMA' | 'SECURITY_AUDIT' | 'PATIENT_TRACKING';
   setViewMode: (mode: 'DRIVER_MOBILE' | 'DISPATCH_DASHBOARD' | 'CLIENT_PORTAL' | 'LEGAL_COMPLIANCE' | 'PRISMA_SCHEMA' | 'SECURITY_AUDIT' | 'PATIENT_TRACKING') => void;
-  isOffline: boolean;
-  setIsOffline: (offline: boolean) => void;
-  pendingCount: number;
   activeBreachesCount: number;
-  onManualSync: () => void;
   onOpenTempGuide?: () => void;
   onOpenMobileInstall?: () => void;
   onOpenLoginPortal?: () => void;
@@ -62,11 +57,7 @@ export const Header: React.FC<HeaderProps> = ({
   currentUser,
   viewMode,
   setViewMode,
-  isOffline,
-  setIsOffline,
-  pendingCount,
   activeBreachesCount,
-  onManualSync,
   onOpenTempGuide,
   onOpenMobileInstall,
   onOpenLoginPortal,
@@ -194,32 +185,6 @@ export const Header: React.FC<HeaderProps> = ({
                 <span>{isDe ? 'App laden' : 'Get App'}</span>
               </button>
             )}
-
-            {/* Offline Simulation Button */}
-            <button
-              onClick={() => {
-                const nextState = !isOffline;
-                setIsOffline(nextState);
-                offlineQueue.setForceOffline(nextState);
-              }}
-              className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-all min-h-[36px] ${
-                isOffline
-                  ? 'bg-amber-950/90 border-amber-600 text-amber-200 shadow-sm'
-                  : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
-              }`}
-            >
-              {isOffline ? (
-                <>
-                  <WifiOff className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
-                  <span>{isDe ? 'Keller-Modus (Offline)' : 'Basement Mode (Offline)'}</span>
-                </>
-              ) : (
-                <>
-                  <Wifi className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>{isDe ? 'Online' : 'Online Coverage'}</span>
-                </>
-              )}
-            </button>
 
             {/* Database Status Indicator (ADMIN / DISPATCHER Only) */}
             {dbStatus && (currentUser?.role === 'ADMIN' || currentUser?.role === 'DISPATCHER') && (
@@ -524,18 +489,6 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
             )}
 
-            {/* Pending Queue Sync */}
-            {pendingCount > 0 && (
-              <button
-                onClick={onManualSync}
-                className="flex items-center space-x-1 bg-blue-900 border border-blue-600 text-blue-200 px-2 py-1 rounded-md hover:bg-blue-800 text-[11px] font-bold transition-all"
-                title={isDe ? 'Offline-Warteschlange synchronisieren' : 'Force sync offline queue'}
-              >
-                <RefreshCw className="w-3.5 h-3.5 animate-spin text-blue-300" />
-                <span>{pendingCount} {isDe ? 'Sync' : 'Sync'}</span>
-              </button>
-            )}
-
             {onOpenTempGuide && (
               <button
                 onClick={onOpenTempGuide}
@@ -722,28 +675,6 @@ export const Header: React.FC<HeaderProps> = ({
                   </span>
                 </button>
               )}
-
-              {/* Basement Mode Toggle */}
-              <button
-                onClick={() => {
-                  const nextState = !isOffline;
-                  setIsOffline(nextState);
-                  offlineQueue.setForceOffline(nextState);
-                }}
-                className={`w-full p-3 rounded-xl border font-bold flex items-center justify-between min-h-[44px] ${
-                  isOffline
-                    ? 'bg-amber-950 border-amber-600 text-amber-200'
-                    : 'bg-slate-900 border-slate-800 text-slate-300'
-                }`}
-              >
-                <div className="flex items-center space-x-2">
-                  {isOffline ? <WifiOff className="w-4 h-4 text-amber-400" /> : <Wifi className="w-4 h-4 text-emerald-400" />}
-                  <span>{isDe ? 'Keller-Modus (Offline-Simulation)' : 'Basement Mode (Offline Simulation)'}</span>
-                </div>
-                <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-slate-950">
-                  {isOffline ? 'OFFLINE' : 'ONLINE'}
-                </span>
-              </button>
 
               {/* Admin Users & Contracts Management */}
               {onOpenUserManagement && (currentUser?.role === 'ADMIN' || currentUser?.role === 'DISPATCHER') && (
