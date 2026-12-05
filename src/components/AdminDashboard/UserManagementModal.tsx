@@ -618,7 +618,7 @@ Login URL: ${window.location.origin}`;
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
                               ) : (
-                                <span className="text-[10px] text-amber-500 font-bold">Master</span>
+                                <span className="text-[10px] text-amber-500 font-bold">{isDe ? 'Angemeldet' : 'Current user'}</span>
                               )}
                             </td>
                           </tr>
