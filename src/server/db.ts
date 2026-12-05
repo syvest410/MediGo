@@ -400,10 +400,9 @@ class DatabaseService {
   public async createUser(payload: CreateUserPayload): Promise<User> {
     const normalizedEmail = payload.email.toLowerCase().trim();
 
-    if (payload.role === 'CLIENT_CLINIC' || payload.role === 'LAB_STAFF') {
-      if (!payload.contractNumber || !payload.contractNumber.trim()) {
-        throw new Error('Contract Number is required for Clinic and Laboratory accounts.');
-      }
+    const isFacilityUser = payload.role === 'CLIENT_CLINIC' || payload.role === 'LAB_STAFF';
+    if (isFacilityUser && (!payload.organizationId || !payload.organizationId.trim() || !payload.contractNumber || !payload.contractNumber.trim())) {
+      throw new Error('Select an existing, verified facility with its real agreement reference before creating a clinic or laboratory account.');
     }
 
     const supabase = getSupabase();
@@ -426,6 +425,50 @@ class DatabaseService {
       throw new Error(`A user with email ${payload.email} already exists.`);
     }
 
+    let verifiedFacility: Organization | undefined;
+    if (isFacilityUser) {
+      if (supabase) {
+        const { data, error } = await supabase.from('organizations')
+          .select('id,name,type,contract_number,address_street,postal_code,city,state,active')
+          .eq('id', payload.organizationId)
+          .maybeSingle();
+        if (error || !data) {
+          throw new Error('The selected facility could not be verified in the database.');
+        }
+        const expectedType = payload.role === 'LAB_STAFF'
+          ? data.type === 'LABORATORY'
+          : data.type === 'CLINIC' || data.type === 'HOSPITAL';
+        if (!expectedType || data.active === false || data.contract_number !== payload.contractNumber) {
+          throw new Error('The selected facility is inactive, has the wrong type or does not match the entered agreement reference.');
+        }
+        verifiedFacility = {
+          id: data.id,
+          name: data.name,
+          type: data.type,
+          contractNumber: data.contract_number || undefined,
+          addressStreet: data.address_street || '',
+          postalCode: data.postal_code || '',
+          city: data.city || '',
+          state: data.state || 'HE',
+          contactPhone: '',
+          contactEmail: '',
+          active: data.active !== false,
+        };
+      } else {
+        verifiedFacility = this.state.organizations.find(item =>
+          item.id === payload.organizationId &&
+          item.active !== false &&
+          item.contractNumber === payload.contractNumber &&
+          (payload.role === 'LAB_STAFF'
+            ? item.type === 'LABORATORY'
+            : item.type === 'CLINIC' || item.type === 'HOSPITAL')
+        );
+        if (!verifiedFacility) {
+          throw new Error('The selected facility is not present as an active, verified local organization with the same agreement reference.');
+        }
+      }
+    }
+
     const passwordHash = await bcrypt.hash(payload.password, 12);
     const randomSuffix = crypto.randomBytes(6).toString('hex').toUpperCase();
     const rolePrefix =
@@ -440,11 +483,13 @@ class DatabaseService {
       name: payload.name.trim(),
       role: payload.role,
       phone: payload.phone?.trim() || '',
-      organization: payload.organization?.trim() || '',
-      organizationId: payload.organizationId?.trim() || undefined,
-      contractNumber: payload.contractNumber?.trim() || undefined,
+      organization: verifiedFacility?.name || payload.organization?.trim() || '',
+      organizationId: verifiedFacility?.id || payload.organizationId?.trim() || undefined,
+      contractNumber: verifiedFacility?.contractNumber || (isFacilityUser ? undefined : payload.contractNumber?.trim() || undefined),
       facilityType: payload.facilityType || (payload.role === 'CLIENT_CLINIC' ? 'CLINIC' : payload.role === 'LAB_STAFF' ? 'LABORATORY' : 'HQ'),
-      facilityAddress: payload.facilityAddress?.trim() || '',
+      facilityAddress: verifiedFacility
+        ? [verifiedFacility.addressStreet, verifiedFacility.postalCode, verifiedFacility.city].filter(Boolean).join(', ')
+        : payload.facilityAddress?.trim() || '',
       vehicleRegNumber: payload.vehicleRegNumber?.trim() || undefined,
       active: true,
       mustChangePassword: payload.mustChangePassword !== undefined ? payload.mustChangePassword : false,
@@ -1304,6 +1349,7 @@ class DatabaseService {
   }
 
   public async getAuditLogs(orderId?: string): Promise<AuditLog[]> {
+    this.assertExistingProductionDataReviewed();
     const supabase = getSupabase();
     if (supabase) {
       let query = supabase.from('audit_logs').select('*').order('timestamp', { ascending: false });
