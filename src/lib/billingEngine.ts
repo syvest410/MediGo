@@ -32,6 +32,8 @@ export interface PilotQuoteInput {
   isTemperatureControlled?: boolean;
   isExpressEmergency?: boolean;
   pickupDate?: string;
+  /** Documented job-specific costs such as parking, tolls or external handling. */
+  additionalJobCostsEur?: number;
 }
 
 export interface PilotQuoteResult {
@@ -51,6 +53,7 @@ export interface PilotQuoteResult {
     consumablesCostEur: number;
     temperatureControlCostEur: number;
     extraBoxHandlingCostEur: number;
+    additionalJobCostsEur: number;
     directCostEur: number;
     riskReserveEur: number;
     costIncludingReserveEur: number;
@@ -246,6 +249,11 @@ export function calculateDynamicOrderTariff(
     if (!Number.isFinite(value) || value < 0 || value > 300) errors.push(`${key} must be between 0% and 300%.`);
   });
 
+  const additionalJobCostsEur = params.additionalJobCostsEur ?? 0;
+  if (!isFiniteNonNegative(additionalJobCostsEur)) {
+    errors.push('Additional job-specific costs must be a non-negative amount in EUR.');
+  }
+
   const boxCount = params.specimenBoxCount ?? 1;
   if (!Number.isInteger(boxCount) || boxCount < 1 || boxCount > 500) {
     errors.push('Specimen box count must be an integer between 1 and 500.');
@@ -274,9 +282,11 @@ export function calculateDynamicOrderTariff(
     ? money(tariffSettings.temperatureControlCostPerJobEur)
     : 0;
   const extraBoxHandlingCostEur = money(Math.max(0, boxCount - 1) * tariffSettings.extraBoxHandlingEur);
+  const additionalJobCost = money(additionalJobCostsEur);
   const directCostEur = money(
     labourCostEur + vehicleCostEur + allocatedFixedCostsEur
-    + consumablesCostEur + temperatureControlCostEur + extraBoxHandlingCostEur,
+    + consumablesCostEur + temperatureControlCostEur + extraBoxHandlingCostEur
+    + additionalJobCost,
   );
   const riskReserveEur = money(directCostEur * tariffSettings.riskReservePercent / 100);
   const costIncludingReserveEur = money(directCostEur + riskReserveEur);
@@ -315,6 +325,7 @@ export function calculateDynamicOrderTariff(
       consumablesCostEur,
       temperatureControlCostEur,
       extraBoxHandlingCostEur,
+      additionalJobCostsEur: additionalJobCost,
       directCostEur,
       riskReserveEur,
       costIncludingReserveEur,
