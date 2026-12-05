@@ -103,7 +103,7 @@ export default function App() {
     if (authUser) {
       setCurrentUser(authUser);
       setActiveRole(authUser.role);
-      if (authUser.role === 'CLIENT_CLINIC') {
+      if (authUser.role === 'CLIENT_CLINIC' || authUser.role === 'LAB_STAFF' || authUser.role === 'ORG_STAFF') {
         setViewMode('CLIENT_PORTAL');
       } else if (authUser.role === 'DRIVER') {
         setViewMode('DRIVER_MOBILE');
