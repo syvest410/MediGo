@@ -41,7 +41,6 @@ export const CustodySignOffSchema = z.object({
   signatureBase64: z.string().min(20, 'Signature payload is required.'),
   cryptoSignature: z.string().max(512).optional(),
   pinCode: z.string().regex(/^\d{4}$/, 'Staff PIN must be a 4-digit number.').optional(),
-  pinCodeVerified: z.boolean().optional(),
   scannedBarcodes: z.array(z.string().min(2).max(100)).min(1, 'At least one specimen barcode is mandatory.'),
   timestamp: z.string().optional(),
   clientRecordedAt: z.string().optional(),
