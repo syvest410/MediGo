@@ -279,94 +279,78 @@ class DatabaseService {
 
   // --- USER OPERATIONS ---
 
+  private mapStoredUser(data: any): StoredUser {
+    return {
+      id: data.id,
+      email: data.email,
+      name: data.name,
+      role: data.role,
+      phone: data.phone || '',
+      organization: data.organization || '',
+      organizationId: data.organization_id || undefined,
+      contractNumber: data.contract_number || undefined,
+      facilityType: data.facility_type || undefined,
+      facilityAddress: data.facility_address || '',
+      vehicleRegNumber: data.vehicle_reg_number || undefined,
+      active: data.active !== undefined ? Boolean(data.active) : true,
+      mustChangePassword: Boolean(data.must_change_password),
+      tokenVersion: Number(data.token_version || 0),
+      passwordHash: data.password_hash || '',
+      createdAt: data.created_at || new Date().toISOString(),
+    };
+  }
+
   public async getAllUsers(): Promise<User[]> {
     const supabase = getSupabase();
     if (supabase) {
-      try {
-        const { data, error } = await supabase
-          .from('users')
-          .select('*')
-          .order('created_at', { ascending: false });
-
-        if (!error && data && data.length > 0) {
-          return data.map((d: any) => ({
-            id: d.id,
-            email: d.email,
-            name: d.name,
-            role: d.role,
-            phone: d.phone || '',
-            organization: d.organization || '',
-            contractNumber: d.contract_number || d.contractNumber || undefined,
-            facilityType: d.facility_type || d.facilityType || undefined,
-            facilityAddress: d.facility_address || d.facilityAddress || '',
-            vehicleRegNumber: d.vehicle_reg_number || d.assigned_vehicle_reg || d.vehicleRegNumber || undefined,
-            active: d.active !== undefined ? Boolean(d.active) : (d.is_active !== undefined ? Boolean(d.is_active) : true),
-            tokenVersion: d.token_version !== undefined ? Number(d.token_version) : 0,
-            createdAt: d.created_at || new Date().toISOString(),
-          }));
-        }
-      } catch (err) {
-        console.warn('[Database] Supabase fetch users failed, using local store:', err);
+      const { data, error } = await supabase
+        .from('users')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) {
+        console.error('[Database] User list query failed.', error.code || 'UNKNOWN');
+        if (IS_PRODUCTION_RUNTIME) throw new Error('User records could not be read from the durable database.');
+      } else if (Array.isArray(data)) {
+        return data.map((row: any) => {
+          const { passwordHash, ...user } = this.mapStoredUser(row);
+          return user;
+        });
       }
+    } else if (IS_PRODUCTION_RUNTIME) {
+      throw new Error('Durable server database is unavailable. User reads are blocked.');
     }
 
-    // Return sanitized users (without password hash)
-    return this.state.users.map(({ passwordHash, ...u }) => ({
-      ...u,
-      tokenVersion: u.tokenVersion ?? 0,
+    return this.state.users.map(({ passwordHash, ...user }) => ({
+      ...user,
+      tokenVersion: user.tokenVersion ?? 0,
     }));
   }
 
   public async getUserById(id: string): Promise<User | null> {
-    const localUser = this.state.users.find(u => u.id === id);
     const supabase = getSupabase();
     if (supabase) {
-      try {
-        const { data, error } = await supabase
-          .from('users')
-          .select('*')
-          .eq('id', id)
-          .single();
-
-        if (!error && data) {
-          const activeStatus = data.active !== undefined ? Boolean(data.active) : (data.is_active !== undefined ? Boolean(data.is_active) : true);
-          const vehicleReg = data.vehicle_reg_number || data.assigned_vehicle_reg || data.vehicleRegNumber || '';
-          const mustChange = data.must_change_password !== undefined
-            ? Boolean(data.must_change_password)
-            : (data.mustChangePassword !== undefined ? Boolean(data.mustChangePassword) : (localUser?.mustChangePassword ?? false));
-          const tVersion = data.token_version !== undefined
-            ? Number(data.token_version)
-            : (localUser?.tokenVersion ?? 0);
-
-          return {
-            id: data.id,
-            email: data.email,
-            name: data.name,
-            role: data.role,
-            phone: data.phone || '',
-            organization: data.organization || '',
-            organizationId: data.organization_id || undefined,
-            contractNumber: data.contract_number || data.contractNumber || undefined,
-            facilityType: data.facility_type || data.facilityType || undefined,
-            facilityAddress: data.facility_address || data.facilityAddress || '',
-            vehicleRegNumber: vehicleReg || undefined,
-            active: activeStatus,
-            mustChangePassword: mustChange,
-            tokenVersion: tVersion,
-            createdAt: data.created_at || new Date().toISOString(),
-          };
-        }
-      } catch (err) {
-        console.warn('[Database] Supabase lookup by id failed, using local store:', err);
+      const { data, error } = await supabase
+        .from('users')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
+      if (error) {
+        console.error('[Database] User lookup by ID failed.', error.code || 'UNKNOWN');
+        if (IS_PRODUCTION_RUNTIME) throw new Error('User record could not be read from the durable database.');
+      } else if (data) {
+        const { passwordHash, ...user } = this.mapStoredUser(data);
+        return user;
+      } else if (IS_PRODUCTION_RUNTIME) {
+        return null;
       }
+    } else if (IS_PRODUCTION_RUNTIME) {
+      throw new Error('Durable server database is unavailable. User reads are blocked.');
     }
 
+    const localUser = this.state.users.find(user => user.id === id);
     if (!localUser) return null;
     const { passwordHash, ...sanitized } = localUser;
-    return {
-      ...sanitized,
-      tokenVersion: localUser.tokenVersion ?? 0,
-    };
+    return { ...sanitized, tokenVersion: localUser.tokenVersion ?? 0 };
   }
 
   public async getUserByEmail(email: string): Promise<User | null> {
@@ -378,90 +362,69 @@ class DatabaseService {
 
   public async getUserByEmailWithPassword(email: string): Promise<StoredUser | null> {
     const normalized = email.toLowerCase().trim();
-    const localUser = this.state.users.find(u => u.email.toLowerCase() === normalized);
-
     const supabase = getSupabase();
     if (supabase) {
-      try {
-        const { data, error } = await supabase
-          .from('users')
-          .select('*')
-          .eq('email', normalized)
-          .single();
-
-        if (!error && data) {
-          const rawHash = data.password || data.password_hash || data.passwordHash || '';
-          const activeStatus = data.active !== undefined ? Boolean(data.active) : (data.is_active !== undefined ? Boolean(data.is_active) : true);
-          const vehicleReg = data.vehicle_reg_number || data.assigned_vehicle_reg || data.vehicleRegNumber || '';
-          const finalPasswordHash = rawHash || localUser?.passwordHash || '';
-          const mustChange = data.must_change_password !== undefined
-            ? Boolean(data.must_change_password)
-            : (data.mustChangePassword !== undefined ? Boolean(data.mustChangePassword) : (localUser?.mustChangePassword ?? false));
-          const tVersion = data.token_version !== undefined
-            ? Number(data.token_version)
-            : (localUser?.tokenVersion ?? 0);
-
-          return {
-            id: data.id,
-            email: data.email,
-            name: data.name,
-            role: data.role,
-            phone: data.phone || '',
-            organization: data.organization || '',
-            contractNumber: data.contract_number || data.contractNumber || undefined,
-            facilityType: data.facility_type || data.facilityType || undefined,
-            facilityAddress: data.facility_address || data.facilityAddress || '',
-            vehicleRegNumber: vehicleReg || undefined,
-            active: activeStatus,
-            mustChangePassword: mustChange,
-            tokenVersion: tVersion,
-            createdAt: data.created_at || new Date().toISOString(),
-            passwordHash: finalPasswordHash,
-          };
+      const { data, error } = await supabase
+        .from('users')
+        .select('*')
+        .eq('email', normalized)
+        .maybeSingle();
+      if (error) {
+        console.error('[Database] User lookup by email failed.', error.code || 'UNKNOWN');
+        if (IS_PRODUCTION_RUNTIME) throw new Error('Authentication records could not be read from the durable database.');
+      } else if (data) {
+        const user = this.mapStoredUser(data);
+        if (!user.passwordHash) {
+          throw new Error('The stored user account has no password hash.');
         }
-      } catch (err) {
-        console.warn('[Database] Supabase lookup by email failed, falling back to local store:', err);
+        return user;
+      } else if (IS_PRODUCTION_RUNTIME) {
+        return null;
       }
+    } else if (IS_PRODUCTION_RUNTIME) {
+      throw new Error('Durable server database is unavailable. Authentication is blocked.');
     }
 
-    if (!localUser) return null;
-    return {
-      ...localUser,
-      tokenVersion: localUser.tokenVersion ?? 0,
-    };
+    const localUser = this.state.users.find(user => user.email.toLowerCase() === normalized);
+    return localUser ? { ...localUser, tokenVersion: localUser.tokenVersion ?? 0 } : null;
   }
 
   public async createUser(payload: CreateUserPayload): Promise<User> {
     const normalizedEmail = payload.email.toLowerCase().trim();
 
-    // Check existing email
-    const existing = this.state.users.find(u => u.email.toLowerCase() === normalizedEmail);
-    if (existing) {
-      throw new Error(`A user with email ${payload.email} already exists.`);
-    }
-
-    // Validate Contract Number rule for Clinics and Laboratories
     if (payload.role === 'CLIENT_CLINIC' || payload.role === 'LAB_STAFF') {
       if (!payload.contractNumber || !payload.contractNumber.trim()) {
-        throw new Error('Contract Number is strictly required for Clinic and Laboratory accounts.');
+        throw new Error('Contract Number is required for Clinic and Laboratory accounts.');
       }
     }
 
-    // Work factor cost 12 everywhere
-    const salt = await bcrypt.genSalt(12);
-    const passwordHash = await bcrypt.hash(payload.password, salt);
+    const supabase = getSupabase();
+    if (IS_PRODUCTION_RUNTIME && !supabase) {
+      throw new Error('Durable server database is unavailable. User creation is blocked.');
+    }
 
-    const randomSuffix = `${Date.now().toString().slice(-4)}${Math.floor(1000 + Math.random() * 9000)}`;
+    if (supabase) {
+      const { data: existing, error: lookupError } = await supabase
+        .from('users')
+        .select('id')
+        .eq('email', normalizedEmail)
+        .maybeSingle();
+      if (lookupError) {
+        console.error('[Database] Duplicate account check failed.', lookupError.code || 'UNKNOWN');
+        throw new Error('The account could not be checked against the durable database.');
+      }
+      if (existing) throw new Error(`A user with email ${payload.email} already exists.`);
+    } else if (this.state.users.some(user => user.email.toLowerCase() === normalizedEmail)) {
+      throw new Error(`A user with email ${payload.email} already exists.`);
+    }
+
+    const passwordHash = await bcrypt.hash(payload.password, 12);
+    const randomSuffix = crypto.randomBytes(6).toString('hex').toUpperCase();
     const rolePrefix =
-      payload.role === 'ADMIN'
-        ? 'USR-ADM'
-        : payload.role === 'DRIVER'
-        ? 'USR-DRV'
-        : payload.role === 'CLIENT_CLINIC'
-        ? 'USR-CLN'
-        : payload.role === 'LAB_STAFF'
-        ? 'USR-LAB'
-        : 'USR-DSP';
+      payload.role === 'ADMIN' ? 'USR-ADM' :
+      payload.role === 'DRIVER' ? 'USR-DRV' :
+      payload.role === 'CLIENT_CLINIC' ? 'USR-CLN' :
+      payload.role === 'LAB_STAFF' ? 'USR-LAB' : 'USR-DSP';
 
     const newUser: StoredUser = {
       id: `${rolePrefix}-${randomSuffix}`,
@@ -482,176 +445,122 @@ class DatabaseService {
       createdAt: new Date().toISOString(),
     };
 
-    // Save to local store
-    this.state.users.push(newUser);
-    this.saveToFile();
-
-    // Sync to Supabase if connected
-    const supabase = getSupabase();
     if (supabase) {
-      try {
-        const sbInsert: any = {
-          id: newUser.id,
-          email: newUser.email,
-          name: newUser.name,
-          role: newUser.role,
-          phone: newUser.phone || '',
-          organization: newUser.organization || '',
-          organization_id: newUser.organizationId || null,
-          contract_number: newUser.contractNumber || null,
-          facility_type: newUser.facilityType || null,
-          facility_address: newUser.facilityAddress || '',
-          assigned_vehicle_reg: newUser.vehicleRegNumber || null,
-          is_active: newUser.active !== false,
-          password: newUser.passwordHash,
-          token_version: newUser.tokenVersion ?? 0,
-          created_at: newUser.createdAt,
-        };
-        const { error: insErr } = await supabase.from('users').insert(sbInsert);
-        if (insErr) {
-          console.warn('[Supabase] Error inserting user to Supabase:', insErr);
-        } else {
-          console.log('[Supabase] Successfully inserted new user:', newUser.email);
-        }
-      } catch (err) {
-        console.warn('[Supabase] Error inserting user to Supabase:', err);
+      const { error } = await supabase.from('users').insert({
+        id: newUser.id,
+        email: newUser.email,
+        name: newUser.name,
+        role: newUser.role,
+        phone: newUser.phone || null,
+        organization: newUser.organization || null,
+        organization_id: newUser.organizationId || null,
+        contract_number: newUser.contractNumber || null,
+        facility_type: newUser.facilityType || null,
+        facility_address: newUser.facilityAddress || null,
+        vehicle_reg_number: newUser.vehicleRegNumber || null,
+        active: newUser.active !== false,
+        password_hash: newUser.passwordHash,
+        must_change_password: Boolean(newUser.mustChangePassword),
+        token_version: newUser.tokenVersion ?? 0,
+        created_at: newUser.createdAt,
+      });
+      if (error) {
+        console.error('[Database] User insert failed.', error.code || 'UNKNOWN');
+        throw new Error('The user account could not be durably created.');
       }
+    } else {
+      this.state.users.push(newUser);
+      this.saveToFile();
     }
 
-    const { passwordHash: _, ...sanitized } = newUser;
-
-    // Automatically sync facility to organizations registry if role represents a healthcare facility
-    if (newUser.role === 'CLIENT_CLINIC' || newUser.role === 'LAB_STAFF' || newUser.facilityType === 'CLINIC' || newUser.facilityType === 'LABORATORY') {
-      try {
-        await this.upsertOrganization({
-          name: newUser.organization || newUser.name,
-          type: newUser.facilityType === 'LABORATORY' || newUser.role === 'LAB_STAFF' ? 'LABORATORY' : 'CLINIC',
-          contractNumber: newUser.contractNumber,
-          addressStreet: newUser.facilityAddress || 'Hessen Region Hub',
-          postalCode: '60590',
-          city: 'Frankfurt am Main',
-          state: 'HE',
-          contactEmail: newUser.email,
-          contactPhone: newUser.phone || '+49 69 6301 0',
-          active: newUser.active,
-        });
-      } catch (e) {
-        console.warn('[Database] Auto-sync facility failed:', e);
-      }
-    }
-
+    const { passwordHash: _passwordHash, ...sanitized } = newUser;
     return sanitized;
   }
 
   public async updateUser(id: string, updates: Partial<User & { password?: string; passwordHash?: string }>): Promise<User> {
-    let userIndex = this.state.users.findIndex(u => u.id === id);
-    if (userIndex === -1) {
-      const supabase = getSupabase();
-      if (supabase) {
-        try {
-          const { data } = await supabase.from('users').select('*').eq('id', id).single();
-          if (data) {
-            const rawHash = data.password || data.password_hash || data.passwordHash || '';
-            this.state.users.push({
-              id: data.id,
-              email: data.email,
-              name: data.name,
-              role: data.role,
-              phone: data.phone || '',
-              organization: data.organization || '',
-              contractNumber: data.contract_number,
-              facilityType: data.facility_type,
-              facilityAddress: data.facility_address || '',
-              vehicleRegNumber: data.vehicle_reg_number,
-              active: data.active !== undefined ? Boolean(data.active) : true,
-              createdAt: data.created_at || new Date().toISOString(),
-              passwordHash: rawHash,
-            });
-            userIndex = this.state.users.length - 1;
-          }
-        } catch {
-          // ignore lookup error
-        }
+    const supabase = getSupabase();
+    let user: StoredUser | undefined = this.state.users.find(candidate => candidate.id === id);
+
+    if (supabase) {
+      const { data, error } = await supabase.from('users').select('*').eq('id', id).maybeSingle();
+      if (error) {
+        console.error('[Database] User update preflight failed.', error.code || 'UNKNOWN');
+        throw new Error('The user record could not be loaded from the durable database.');
       }
+      if (!data) throw new Error(`User with ID ${id} not found.`);
+      user = this.mapStoredUser(data);
+    } else if (IS_PRODUCTION_RUNTIME) {
+      throw new Error('Durable server database is unavailable. User updates are blocked.');
     }
 
-    if (userIndex === -1) {
-      throw new Error(`User with ID ${id} not found.`);
-    }
-
-    const user = this.state.users[userIndex];
+    if (!user) throw new Error(`User with ID ${id} not found.`);
+    const updatedUser: StoredUser = { ...user };
 
     const isPasswordChange = Boolean(updates.passwordHash || (updates.password && updates.password.trim().length >= 12));
-    const isDeactivation = updates.active === false && user.active !== false;
-    const isRoleChange = Boolean(updates.role && updates.role !== user.role);
+    const isDeactivation = updates.active === false && updatedUser.active !== false;
+    const isRoleChange = Boolean(updates.role && updates.role !== updatedUser.role);
 
-    if (updates.name) user.name = updates.name.trim();
-    if (updates.phone !== undefined) user.phone = updates.phone.trim();
-    if (updates.organization !== undefined) user.organization = updates.organization.trim();
-    if (updates.organizationId !== undefined) user.organizationId = updates.organizationId.trim();
-    if (updates.contractNumber !== undefined) user.contractNumber = updates.contractNumber.trim();
-    if (updates.facilityAddress !== undefined) user.facilityAddress = updates.facilityAddress.trim();
-    if (updates.vehicleRegNumber !== undefined) user.vehicleRegNumber = updates.vehicleRegNumber.trim();
-    if (updates.facilityType !== undefined) user.facilityType = updates.facilityType;
-    if (updates.role !== undefined) user.role = updates.role;
-    if (updates.active !== undefined) user.active = updates.active;
-
-    if (updates.mustChangePassword !== undefined) {
-      user.mustChangePassword = updates.mustChangePassword;
-    }
+    if (updates.name !== undefined) updatedUser.name = updates.name.trim();
+    if (updates.phone !== undefined) updatedUser.phone = updates.phone.trim();
+    if (updates.organization !== undefined) updatedUser.organization = updates.organization.trim();
+    if (updates.organizationId !== undefined) updatedUser.organizationId = updates.organizationId.trim();
+    if (updates.contractNumber !== undefined) updatedUser.contractNumber = updates.contractNumber.trim();
+    if (updates.facilityAddress !== undefined) updatedUser.facilityAddress = updates.facilityAddress.trim();
+    if (updates.vehicleRegNumber !== undefined) updatedUser.vehicleRegNumber = updates.vehicleRegNumber.trim();
+    if (updates.facilityType !== undefined) updatedUser.facilityType = updates.facilityType;
+    if (updates.role !== undefined) updatedUser.role = updates.role;
+    if (updates.active !== undefined) updatedUser.active = updates.active;
+    if (updates.mustChangePassword !== undefined) updatedUser.mustChangePassword = updates.mustChangePassword;
 
     if (updates.tokenVersion !== undefined) {
-      user.tokenVersion = updates.tokenVersion;
+      updatedUser.tokenVersion = updates.tokenVersion;
     } else if (isPasswordChange || isDeactivation || isRoleChange) {
-      user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+      updatedUser.tokenVersion = (updatedUser.tokenVersion ?? 0) + 1;
     }
 
     if (updates.passwordHash) {
-      user.passwordHash = updates.passwordHash;
+      updatedUser.passwordHash = updates.passwordHash;
     } else if (updates.password && updates.password.trim().length >= 12) {
-      user.passwordHash = await bcrypt.hash(updates.password.trim(), 12);
+      updatedUser.passwordHash = await bcrypt.hash(updates.password.trim(), 12);
     }
 
-    this.saveToFile();
-
-    if (isDeactivation || isRoleChange || isPasswordChange) {
+    if (isPasswordChange || isDeactivation || isRoleChange) {
+      // Revoke sessions first. If this fails, do not report a role/password
+      // change as complete while old refresh tokens could still be active.
       await this.revokeAllUserRefreshTokens(id);
     }
 
-    // Sync to Supabase
-    const supabase = getSupabase();
     if (supabase) {
-      try {
-        const sbUpdates: any = {
-          name: user.name,
-          phone: user.phone || '',
-          organization: user.organization || '',
-          organization_id: user.organizationId || null,
-          contract_number: user.contractNumber || null,
-          facility_type: user.facilityType || null,
-          facility_address: user.facilityAddress || '',
-          assigned_vehicle_reg: user.vehicleRegNumber || null,
-          role: user.role,
-          is_active: user.active !== false,
-          token_version: user.tokenVersion ?? 0,
-        };
-        if (updates.passwordHash || updates.password) {
-          sbUpdates.password = user.passwordHash;
-        }
-        const { error: sbErr } = await supabase.from('users').update(sbUpdates).eq('id', id);
-        if (sbErr) {
-          console.warn('[Supabase] Error updating user:', sbErr);
-        }
-      } catch (err) {
-        console.warn('[Supabase] Error updating user:', err);
+      const sbUpdates: Record<string, unknown> = {
+        name: updatedUser.name,
+        phone: updatedUser.phone || null,
+        organization: updatedUser.organization || null,
+        organization_id: updatedUser.organizationId || null,
+        contract_number: updatedUser.contractNumber || null,
+        facility_type: updatedUser.facilityType || null,
+        facility_address: updatedUser.facilityAddress || null,
+        vehicle_reg_number: updatedUser.vehicleRegNumber || null,
+        role: updatedUser.role,
+        active: updatedUser.active !== false,
+        must_change_password: Boolean(updatedUser.mustChangePassword),
+        token_version: updatedUser.tokenVersion ?? 0,
+      };
+      if (isPasswordChange) sbUpdates.password_hash = updatedUser.passwordHash;
+
+      const { data, error } = await supabase.from('users').update(sbUpdates).eq('id', id).select('id').maybeSingle();
+      if (error || !data) {
+        console.error('[Database] User update failed.', error?.code || 'NO_RESULT');
+        throw new Error('The user account could not be durably updated.');
       }
+    } else {
+      const index = this.state.users.findIndex(candidate => candidate.id === id);
+      if (index < 0) throw new Error(`User with ID ${id} not found.`);
+      this.state.users[index] = updatedUser;
+      this.saveToFile();
     }
 
-    const { passwordHash: _, ...sanitized } = user;
-    return {
-      ...sanitized,
-      tokenVersion: user.tokenVersion ?? 0,
-    };
+    const { passwordHash: _passwordHash, ...sanitized } = updatedUser;
+    return { ...sanitized, tokenVersion: updatedUser.tokenVersion ?? 0 };
   }
 
   public async incrementTokenVersion(userId: string): Promise<number> {
