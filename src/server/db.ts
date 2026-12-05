@@ -953,10 +953,6 @@ class DatabaseService {
       contactPhone: org.contactPhone?.trim() || '',
       contactEmail: org.contactEmail?.trim() || '',
     };
-    if (IS_PRODUCTION_RUNTIME && Object.values(requiredFields).some(value => !value)) {
-      throw new Error('A real facility address, telephone number and contact email are required before the facility can be registered.');
-    }
-
     let existing: Organization | undefined;
     if (supabase) {
       let lookup = supabase.from('organizations').select('*');
@@ -1006,10 +1002,20 @@ class DatabaseService {
       state: org.state || existing?.state || 'HE',
       contactPhone: requiredFields.contactPhone || existing?.contactPhone || '',
       contactEmail: requiredFields.contactEmail || existing?.contactEmail || '',
-      active: org.active !== false,
+      active: org.active !== undefined ? org.active : (existing?.active !== false),
       createdAt: existing?.createdAt || now,
       updatedAt: now,
     };
+
+    if (IS_PRODUCTION_RUNTIME && [
+      fullOrg.addressStreet,
+      fullOrg.postalCode,
+      fullOrg.city,
+      fullOrg.contactPhone,
+      fullOrg.contactEmail,
+    ].some(value => !value.trim())) {
+      throw new Error('A real facility address, telephone number and contact email are required before the facility can be registered.');
+    }
 
     if (supabase) {
       const { error } = await supabase.from('organizations').upsert({
