@@ -677,23 +677,6 @@ export const Header: React.FC<HeaderProps> = ({
                 </button>
               )}
 
-              {/* Mobile App PWA & Native Export */}
-              {onOpenMobileInstall && (
-                <button
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    onOpenMobileInstall();
-                  }}
-                  className="w-full bg-slate-900 border border-slate-800 text-emerald-300 p-3 rounded-xl font-bold flex items-center justify-between min-h-[44px]"
-                >
-                  <div className="flex items-center space-x-2">
-                    <Smartphone className="w-4 h-4 text-emerald-400" />
-                    <span>{isDe ? 'App herunterladen / PWA Anleitung' : 'Download App / Store APK Guide'}</span>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-slate-500" />
-                </button>
-              )}
-
               {/* Sensor Guide */}
               {onOpenTempGuide && (
                 <button
