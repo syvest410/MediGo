@@ -327,13 +327,26 @@ export interface Order {
 
 export type GermanFederalState = 'HE' | 'BY' | 'NW' | 'BW' | 'BE' | 'NI' | 'ALL_MIX';
 
+export type VatTreatment = 'UNCONFIRMED' | 'STANDARD_19' | 'KLEINUNTERNEHMER';
+
 export interface BaseTariffSettings {
-  basePickupFeeEur: number;
-  ratePerKmEur: number;
-  expressEmergencySurchargeEur: number;
+  // Internal planning assumptions for a one-person Wiesbaden pilot.
+  // These are estimates, not supplier quotes or signed customer tariffs.
+  ownerHourlyCostEur: number;
+  vehicleCostPerKmEur: number;
+  monthlyFixedCostsEur: number;
+  plannedBillableJobsPerMonth: number;
+  consumablesPerJobEur: number;
+  temperatureControlCostPerJobEur: number;
+  extraBoxHandlingEur: number;
+  riskReservePercent: number;
+  targetGrossMarginPercent: number;
+  minimumNetPriceEur: number;
+  expressMarkupPercent: number;
   weekendMarkupPercent: number;
   holidayMarkupPercent: number;
   selectedState: GermanFederalState;
+  vatTreatment: VatTreatment;
 }
 
 export type OperationalMode = 'SOLO' | 'FLEET';
