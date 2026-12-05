@@ -46,9 +46,13 @@ export const ImpressumView: React.FC<ImpressumViewProps> = ({ onBack, isNightShi
               als Nachweis eines bereits registrierten oder aktiven Kurierunternehmens verstanden werden.
             </p>
             <p className="text-sm leading-6 text-amber-100/85">
-              Vor einem geschäftsmäßigen Live-Angebot müssen die zutreffenden Angaben nach § 5 DDG
-              eingetragen und rechtlich geprüft sein.
+              Vor einem geschäftsmäßigen digitalen Dienst müssen die tatsächlich zutreffenden Angaben
+              nach § 5 DDG leicht erkennbar, unmittelbar erreichbar und ständig verfügbar sein.
+              Diese Vorschau erfüllt diese Anbieterkennzeichnung noch nicht.
             </p>
+            <a className="inline-block text-sm text-amber-200 underline underline-offset-2" href="https://www.gesetze-im-internet.de/ddg/__5.html" target="_blank" rel="noopener noreferrer">
+              § 5 Digitale-Dienste-Gesetz (amtlicher Gesetzestext)
+            </a>
           </section>
         )}
 
@@ -117,6 +121,13 @@ export const ImpressumView: React.FC<ImpressumViewProps> = ({ onBack, isNightShi
             </div>
           )}
 
+          {companyConfig.wirtschaftId && (
+            <div>
+              <p className="text-xs uppercase tracking-wide text-slate-500">Wirtschafts-Identifikationsnummer</p>
+              <p className={body}>{companyConfig.wirtschaftId}</p>
+            </div>
+          )}
+
           {companyConfig.supervisoryAuthority.name && (
             <div>
               <p className="text-xs uppercase tracking-wide text-slate-500">Aufsichtsbehörde (sofern für die angebotene Tätigkeit einschlägig)</p>
@@ -132,8 +143,10 @@ export const ImpressumView: React.FC<ImpressumViewProps> = ({ onBack, isNightShi
             <li>Rechtlichen Betreiber und tatsächliche Niederlassungsanschrift festlegen.</li>
             <li>Erreichbare geschäftliche E-Mail-Adresse und geeignete Kontaktmöglichkeit eintragen.</li>
             <li>Rechtsform und vertretungsberechtigte Personen nur entsprechend der tatsächlichen Unternehmensform ergänzen.</li>
-            <li>Register-, Umsatzsteuer- und Aufsichtsangaben nur aufführen, wenn sie tatsächlich bestehen bzw. einschlägig sind.</li>
-            <li>Angaben mit dem Unternehmensregister, der steuerlichen Registrierung und gegebenenfalls einer Rechtsberatung abgleichen.</li>
+            <li>Registergericht und Registernummer nur nennen, wenn eine tatsächliche Registereintragung besteht.</li>
+            <li>Umsatzsteuer-Identifikationsnummer oder Wirtschafts-Identifikationsnummer nur nennen, wenn sie zugeteilt wurde.</li>
+            <li>Zuständige Aufsichtsbehörde nur nennen, wenn die konkrete Tätigkeit einer behördlichen Zulassung unterliegt; berufsrechtliche Angaben nur bei tatsächlich reglementiertem Beruf.</li>
+            <li>Angaben mit Registerauszügen, steuerlichen Bescheiden und gegebenenfalls einer Rechtsberatung abgleichen.</li>
           </ul>
           <p className="text-[11px] leading-5 text-slate-500">
             Interner Profilstatus: {missing.length} noch offene Angaben bzw. Prüfungen. Die Liste ist eine Arbeitshilfe,
