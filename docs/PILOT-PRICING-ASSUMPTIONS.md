@@ -59,6 +59,10 @@ Calculation:
 | VAT | **Not calculated** |
 | Total gross price | **Not calculated** |
 
+The owner labour figure is an internal cost/opportunity-cost assumption, not promised take-home pay or a payroll salary. Enter all delivery and job administration time; separately include non-job sales/admin and owner social-protection provisions in the business plan so they are not silently omitted. The 40 billable jobs/month value is only the illustrative denominator for the overhead example, not a sales forecast or contracted volume. Recalculate using a conservative volume until repeat work is actually agreed.
+
+The risk reserve is a pricing buffer only. It is not insurance, a legal liability limit, a transport authorisation or a substitute for equipment and handling controls.
+
 The 15% gross margin is a fraction of the selling price, not a 15% markup on cost. With these assumptions, the net planning figure is €124.88. It is not a market-backed tariff. It may still be too low or high after real insurance, vehicle depreciation/lease, parking, fuel, equipment calibration, packaging, cleaning, training, accounting, payment fees, downtime, tax and non-billable time are included.
 
 ## Validate before presenting any quote
@@ -69,7 +73,7 @@ The 15% gross margin is a fraction of the selling price, not a 15% markup on cos
 4. Measure actual round-trip kilometres and door-to-door staff hours on a lawful dry-run route without real specimens.
 5. Calculate realistic billable jobs/month. Do not divide fixed costs by a hoped-for volume; use a conservative route pilot and include unpaid sales/admin time.
 6. Confirm who classifies, packages, marks, documents and releases each consignment; do not assume all specimens can be carried under P650.
-7. Confirm whether the business is standard VAT-taxable or qualifies for §19 UStG. Leave VAT unconfirmed until a tax adviser verifies actual eligibility and the planned year’s turnover.
+7. Confirm whether the business is standard VAT-taxable or qualifies for §19 UStG. The current §19 test includes a prior-calendar-year turnover limit of €25,000 and a current-calendar-year limit of €100,000; leave VAT unconfirmed until a tax adviser verifies the actual turnover calculation and eligibility.
 8. Only after these checks, prepare a written pilot offer with scope, excluded goods, service hours, route/time window, wait-time rules, surcharge rules, liability/insurance, cancellation, invoicing and payment terms.
 
 ## Market validation — no assumed benchmark
