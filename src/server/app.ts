@@ -777,9 +777,9 @@ app.post('/api/users', requireAdmin, async (req: AuthenticatedRequest, res) => {
     }
     const payload = parseResult.data;
 
-    if (['CLIENT_CLINIC', 'LAB_STAFF'].includes(payload.role) && !payload.contractNumber) {
+    if (['CLIENT_CLINIC', 'LAB_STAFF'].includes(payload.role) && (!payload.organizationId || !payload.contractNumber)) {
       return res.status(400).json({
-        message: `Contract Number is legally mandatory for role ${payload.role}. E.g. CTR-2026-CLN-###`,
+        message: 'Select an existing active facility record and its real agreement reference before provisioning a clinic or laboratory account.',
       });
     }
 
