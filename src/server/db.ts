@@ -522,6 +522,25 @@ class DatabaseService {
       updatedUser.passwordHash = await bcrypt.hash(updates.password.trim(), 12);
     }
 
+    if (updatedUser.role === 'ADMIN' && (isDeactivation || (updates.role !== undefined && updates.role !== 'ADMIN'))) {
+      let activeAdminCount = 0;
+      if (supabase) {
+        const { count, error } = await supabase.from('users')
+          .select('id', { count: 'exact', head: true })
+          .eq('role', 'ADMIN')
+          .eq('active', true);
+        if (error || count === null) {
+          throw new Error('The active administrator count could not be verified.');
+        }
+        activeAdminCount = count;
+      } else {
+        activeAdminCount = this.state.users.filter(candidate => candidate.role === 'ADMIN' && candidate.active !== false).length;
+      }
+      if (activeAdminCount <= 1) {
+        throw new Error('The last active administrator cannot be deactivated or demoted.');
+      }
+    }
+
     if (isPasswordChange || isDeactivation || isRoleChange) {
       // Revoke sessions first. If this fails, do not report a role/password
       // change as complete while old refresh tokens could still be active.
@@ -854,9 +873,21 @@ class DatabaseService {
     }
     if (!user) return false;
 
-    // Protect the primary administrator account.
-    if (user.email.toLowerCase() === 'nsansvester89@gmail.com') {
-      throw new Error('Master Administrator account cannot be deleted.');
+    if (user.role === 'ADMIN') {
+      let activeAdminCount = 0;
+      if (supabase) {
+        const { count, error } = await supabase.from('users')
+          .select('id', { count: 'exact', head: true })
+          .eq('role', 'ADMIN')
+          .eq('active', true);
+        if (error || count === null) {
+          throw new Error('The active administrator count could not be verified.');
+        }
+        activeAdminCount = count;
+      } else {
+        activeAdminCount = this.state.users.filter(candidate => candidate.role === 'ADMIN' && candidate.active !== false).length;
+      }
+      if (activeAdminCount <= 1) throw new Error('The last active administrator cannot be deleted.');
     }
 
     await this.revokeAllUserRefreshTokens(id);
