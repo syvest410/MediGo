@@ -36,11 +36,9 @@ import { NotFoundView } from './components/NotFoundView';
 import { useAuth } from './context/AuthContext';
 import { useLanguage } from './context/LanguageContext';
 
-import { Order, Role, OrderStatus, TemperatureTelemetry, User } from './types';
-import { INITIAL_ORDERS, INITIAL_USERS } from './lib/db';
+import { Order, Role, OrderStatus, User } from './types';
 import { offlineQueue } from './lib/offlineQueue';
 import { apiFetch, parseJsonSafe } from './lib/apiFetch';
-import { tempSimulator } from './lib/temperatureSimulator';
 import { emailForwardingStore } from './lib/emailForwardingStore';
 
 // Skip to Content accessible link
@@ -58,8 +56,8 @@ export default function App() {
   const isDe = language === 'de';
 
   const { currentUser: authUser, token, isAuthenticated, logout, dbStatus, refreshDbStatus } = useAuth();
-  const [orders, setOrders] = useState<Order[]>(INITIAL_ORDERS);
-  const [users, setUsers] = useState<User[]>(INITIAL_USERS);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [users, setUsers] = useState<User[]>([]);
   const [activeRole, setActiveRole] = useState<Role>('DRIVER');
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [viewMode, setViewMode] = useState<'DRIVER_MOBILE' | 'DISPATCH_DASHBOARD' | 'CLIENT_PORTAL' | 'LEGAL_COMPLIANCE' | 'PRISMA_SCHEMA' | 'SECURITY_AUDIT' | 'PATIENT_TRACKING'>('DRIVER_MOBILE');
@@ -134,23 +132,6 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
-  // Temperature Simulation Listener
-  useEffect(() => {
-    tempSimulator.startSimulation(orders, (newTelemetry: TemperatureTelemetry) => {
-      setOrders(prevOrders => {
-        return prevOrders.map(ord => {
-          if (ord.id === newTelemetry.orderId) {
-            const updatedLogs = [newTelemetry, ...ord.telemetryLogs.slice(0, 49)];
-            return { ...ord, telemetryLogs: updatedLogs };
-          }
-          return ord;
-        });
-      });
-    });
-
-    return () => tempSimulator.stopSimulation();
-  }, [orders]);
-
   // Recalculate active breaches count
   useEffect(() => {
     let breaches = 0;
@@ -167,13 +148,15 @@ export default function App() {
       const res = await apiFetch('/api/orders');
       if (res.ok) {
         const data = await parseJsonSafe<Order[]>(res);
-        if (Array.isArray(data) && data.length > 0) {
+        if (Array.isArray(data)) {
           setOrders(data);
-          setSelectedOrder(prev => (prev ? data.find(o => o.id === prev.id) || data[0] : data[0]));
+          setSelectedOrder(prev => (prev ? data.find(o => o.id === prev.id) || data[0] || null : data[0] || null));
         }
       }
     } catch (err) {
-      console.log('Using local client database:', err);
+      console.error('Unable to load operational orders from the server:', err);
+      setOrders([]);
+      setSelectedOrder(null);
     }
   }, []);
 
@@ -189,22 +172,10 @@ export default function App() {
     targetStatus: OrderStatus,
     context?: any
   ) => {
-    const coords = { lat: 52.5200, lng: 13.4050 };
-
-    // If device is offline (e.g. basement level -2), queue offline
+    // Operational custody events must not be queued in browser storage or replayed later.
+    // Require a live server connection so identity, timestamps and evidence are verified server-side.
     if (isOffline || !navigator.onLine) {
-      offlineQueue.enqueueAction(orderId, targetStatus as any, { targetStatus, ...context }, coords);
-      
-      // Update local React UI state optimistically
-      setOrders(prev => prev.map(o => {
-        if (o.id === orderId) {
-          const updated = { ...o, status: targetStatus, updatedAt: new Date().toISOString() };
-          if (context?.preTripCheck) updated.preTripCheck = context.preTripCheck;
-          if (context?.chainOfCustody) updated.chainOfCustodyLogs.push(context.chainOfCustody);
-          return updated;
-        }
-        return o;
-      }));
+      alert('This custody action requires a live connection. No status or custody record was changed.');
       return;
     }
 
@@ -215,11 +186,9 @@ export default function App() {
         body: JSON.stringify({
           targetStatus,
           context,
-          userId: currentUser?.id || 'USR-DRIVER-01',
-          userName: currentUser?.name || 'Hans Schmidt',
+          userId: currentUser.id,
+          userName: currentUser.name,
           userRole: activeRole,
-          deviceId: 'MOB-DRIVER-104',
-          coords
         })
       });
 
@@ -237,18 +206,7 @@ export default function App() {
         alert(`Transition rejected under UN 3373 rules:\n${errMessage}`);
       }
     } catch (e) {
-      // Fallback offline queue on network drop
-      offlineQueue.enqueueAction(orderId, targetStatus as any, { targetStatus, ...context }, coords);
-      setOrders(prev => prev.map(o => {
-        if (o.id === orderId) {
-          const updated = { ...o, status: targetStatus };
-          if (targetStatus === 'DELIVERED') {
-            emailForwardingStore.triggerOrderCompletedForwarding(updated);
-          }
-          return updated;
-        }
-        return o;
-      }));
+      alert('The server could not confirm this custody action. The order was not changed locally. Please reconnect and retry.');
     }
   };
 
@@ -296,23 +254,7 @@ export default function App() {
       console.warn('Network error while claiming order:', err);
     }
 
-    setOrders(prev => prev.map(o => {
-      if (o.id === orderId) {
-        return {
-          ...o,
-          driverId: currentUser?.id || 'USR-DRIVER-01',
-          driverName: currentUser?.name || 'Hans Schmidt (CEO/Driver)',
-          vehicleRegNumber: currentUser?.vehicleRegNumber || 'F-MG 7741',
-          updatedAt: new Date().toISOString()
-        };
-      }
-      return o;
-    }));
-  };
-
-  const handleSimulateSpike = (order: Order) => {
-    const spikeTemp = order.transportType === 'REFRIGERATED_2_8C' ? 14.2 : 31.0;
-    tempSimulator.triggerManualTempSpike(order, spikeTemp);
+    alert('The server did not confirm the order claim. No local assignment was made. Please retry when connected.');
   };
 
   // Public legal & functional route dispatch (reachable without login)
