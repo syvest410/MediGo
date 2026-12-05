@@ -30,6 +30,10 @@ The public market references are not directly comparable because services, vehic
 
 VAT is deliberately `UNCONFIRMED` in the calculator. Do not issue gross prices or invoices until the business's actual VAT treatment is confirmed. Standard taxable supplies are generally subject to 19% under § 12 UStG; the small-business scheme in § 19 UStG has separate turnover conditions and different invoice treatment. Confirm eligibility and invoice wording with a tax adviser.
 
+## Pricing worksheet
+
+See [docs/PILOT-PRICING-ASSUMPTIONS.md](docs/PILOT-PRICING-ASSUMPTIONS.md) for the internal cost-plus formula, the illustrative Wiesbaden direct-run example, the assumptions that must be replaced with actual costs, and the published price references. This is not a customer tariff or a binding quote. VAT remains unconfirmed by default.
+
 ## Architecture & Technology Stack
 
 - **Backend**: Express.js (Node.js runtime) with Helmet, cookie-based session management, and Zod input validation.
@@ -74,10 +78,10 @@ To initialize the database schema in Supabase Postgres:
 2. **Existing-project caution:** the migration is non-destructive and preserves existing rows. It removes new automatic demo seeding, but does not delete organizations/users/orders inserted by an earlier version of this schema. Review any existing facilities, accounts, retention policies and shipment records in your Supabase project before using the system. Keep real records; explicitly identify and remove only verified test data through a separate reviewed cleanup plan.
 3. **Required existing-data review gate:** production login and reads of users, facilities and shipments stay blocked until the owner completes the review and sets `MEDIGO_EXISTING_DATA_REVIEWED=true` in the server/Vercel environment. Start with the Supabase Table Editor and review the `users`, `organizations` and `orders` tables. Separate the real operator account (if any) from earlier demo accounts, and distinguish real partner records from the previous named sample hospitals/laboratories. Review order rows and their payloads carefully; do not delete, export or share health data unnecessarily. Preserve genuine records. Remove only records that you have positively identified as test data, using a separate reviewed cleanup step. Review `retention_policies` independently; no generic retention period has been applied by this migration.
 4. Only after the review is complete, set `MEDIGO_EXISTING_DATA_REVIEWED=true` in the server runtime. Without that flag the server deliberately refuses authentication and hides existing operational rows. Do not set it merely to make the dashboard load.
-3. Run Prisma client generation if you use the Prisma tooling:
-   ```bash
-   npx prisma generate
-   ```
+Optional Prisma client generation (only if you use the Prisma tooling):
+```bash
+npx prisma generate
+```
 
 ### 5. One-time First Administrator Setup
 
