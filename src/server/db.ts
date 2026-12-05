@@ -1417,11 +1417,11 @@ class DatabaseService {
       tablesCreated: sb.tablesExist,
       missingTables: sb.missingTables,
       supabaseUrl: sb.url,
-      userCount,
+      userCount: existingDataReviewed ? userCount : 0,
       orderCount: existingDataReviewed ? orderCount : 0,
       existingDataReviewed,
-      existingOrderRowsFound: orderCount,
-      existingOrganizationRowsFound: organizationCount,
+      existingOrderRowsFound: existingDataReviewed ? orderCount : 0,
+      existingOrganizationRowsFound: existingDataReviewed ? organizationCount : 0,
       message: !existingDataReviewed
         ? 'Database is connected, but authentication and existing operational records are hidden until the owner reviews users, organizations and orders in Supabase and explicitly confirms the review.'
         : ready
