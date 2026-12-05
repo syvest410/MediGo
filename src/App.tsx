@@ -644,12 +644,6 @@ export default function App() {
         onClose={() => setIsTempGuideOpen(false)}
       />
 
-      {/* Mobile App PWA & Native APK/iOS Download Guide Modal */}
-      <MobileInstallGuideModal
-        isOpen={isMobileInstallOpen}
-        onClose={() => setIsMobileInstallOpen(false)}
-      />
-
       {/* Login Portal & Credentials Sharing Modal */}
       <LoginPortalModal
         isOpen={isLoginModalOpen}
