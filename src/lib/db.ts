@@ -4,9 +4,6 @@ import { BaseTariffSettings, OperationalMode, VacationWindow, SubcontractorEmerg
 import { DEFAULT_TARIFF_SETTINGS } from './billingEngine';
 
 
-import { BaseTariffSettings, OperationalMode, VacationWindow, SubcontractorEmergencyLog } from '../types';
-import { DEFAULT_TARIFF_SETTINGS } from './billingEngine';
-
 let currentTariffSettings: BaseTariffSettings = { ...DEFAULT_TARIFF_SETTINGS };
 let currentOperationalMode: OperationalMode = 'SOLO';
 
