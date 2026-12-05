@@ -290,8 +290,6 @@ export function calculateDynamicOrderTariff(
   const weekendMarkupPercent = !holidayInfo.isHoliday && holidayInfo.isWeekend
     ? tariffSettings.weekendMarkupPercent
     : 0;
-  const selectedMarkupPercent = Math.max(expressMarkupPercent, 0)
-    + (holidayMarkupPercent || weekendMarkupPercent);
   const expressMarkupEur = money(baseNetPriceEur * expressMarkupPercent / 100);
   const weekendMarkupEur = money(
     holidayMarkupPercent === 0 ? baseNetPriceEur * weekendMarkupPercent / 100 : 0,
