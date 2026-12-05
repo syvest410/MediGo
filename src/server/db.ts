@@ -227,35 +227,34 @@ class DatabaseService {
   }
 
   private initDatabase() {
-    // Serverless / production processes must never treat an ephemeral filesystem
-    // or seeded in-memory records as the authoritative operational database.
+    // Serverless / production processes never treat ephemeral files or seeded
+    // memory as the authoritative operational database.
     if (IS_PRODUCTION_RUNTIME) {
-      this.state = {
-        users: [],
-        orders: [],
-        auditLogs: [],
-        organizations: [],
-        loginAttempts: [],
-        refreshTokens: [],
-      };
+      this.state = { users: [], orders: [], auditLogs: [], organizations: [], loginAttempts: [], refreshTokens: [] };
       return;
     }
 
     try {
       if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
       const parsed = fs.existsSync(DB_FILE) ? JSON.parse(fs.readFileSync(DB_FILE, 'utf-8')) : {};
-      const shouldSeedUsers = !Array.isArray(parsed.users) || parsed.users.length === 0 || process.env.SEED_ON_START === 'true';
+      const useDemoData = ALLOW_DEMO_DATA || process.env.SEED_ON_START === 'true';
+      const shouldSeedUsers = useDemoData && (
+        !Array.isArray(parsed.users) ||
+        parsed.users.length === 0 ||
+        process.env.SEED_ON_START === 'true'
+      );
 
       this.state = {
-        users: shouldSeedUsers ? generateSeedUsers() : parsed.users,
-        // Demo records are opt-in only. Normal development and test boots start empty.
-        orders: ALLOW_DEMO_DATA && Array.isArray(parsed.orders)
+        users: useDemoData
+          ? (shouldSeedUsers ? generateSeedUsers() : (Array.isArray(parsed.users) ? parsed.users : []))
+          : [],
+        orders: useDemoData && Array.isArray(parsed.orders)
           ? parsed.orders
-          : ALLOW_DEMO_DATA ? JSON.parse(JSON.stringify(INITIAL_ORDERS)) : [],
-        auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
-        organizations: ALLOW_DEMO_DATA && Array.isArray(parsed.organizations)
+          : useDemoData ? JSON.parse(JSON.stringify(INITIAL_ORDERS)) : [],
+        auditLogs: useDemoData && Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
+        organizations: useDemoData && Array.isArray(parsed.organizations)
           ? parsed.organizations
-          : ALLOW_DEMO_DATA ? JSON.parse(JSON.stringify(SEED_ORGANIZATIONS)) : [],
+          : useDemoData ? JSON.parse(JSON.stringify(SEED_ORGANIZATIONS)) : [],
         loginAttempts: Array.isArray(parsed.loginAttempts) ? parsed.loginAttempts : [],
         refreshTokens: Array.isArray(parsed.refreshTokens) ? parsed.refreshTokens : [],
       };
@@ -265,7 +264,6 @@ class DatabaseService {
       this.state = { users: [], orders: [], auditLogs: [], organizations: [], loginAttempts: [], refreshTokens: [] };
     }
   }
-
   private saveToFile() {
     try {
       if (!fs.existsSync(DATA_DIR)) {
