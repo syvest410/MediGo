@@ -52,7 +52,7 @@ To initialize the database schema in Supabase Postgres:
    ```bash
    npx prisma generate
    ```
-\n
+
 ### 5. One-time First Administrator Setup
 
 The production database is intentionally not seeded with fictional users, clinics, laboratories or orders. After applying `supabase-schema.sql` and configuring `SUPABASE_URL` plus a server-only `SUPABASE_SERVICE_ROLE_KEY`, create the first administrator from a trusted local shell:
