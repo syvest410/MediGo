@@ -1013,7 +1013,7 @@ class DatabaseService {
     if (supabase) {
       const { data, error } = await supabase
         .from('orders')
-        .select('id,tracking_number,status,driver_id,data_payload,created_at')
+        .select('id,tracking_number,status,driver_id,data_payload,created_at,updated_at')
         .order('created_at', { ascending: false });
       if (error) {
         console.error('[Database] Shipment list query failed.', error.code || 'UNKNOWN');
@@ -1049,7 +1049,7 @@ class DatabaseService {
     const supabase = getSupabase();
     if (supabase) {
       const byId = await supabase.from('orders')
-        .select('id,tracking_number,status,driver_id,data_payload,created_at')
+        .select('id,tracking_number,status,driver_id,data_payload,created_at,updated_at')
         .eq('id', id).maybeSingle();
       if (byId.error) {
         console.error('[Database] Shipment lookup by ID failed.', byId.error.code || 'UNKNOWN');
@@ -1058,7 +1058,7 @@ class DatabaseService {
       if (byId.data) return this.normalizeOrderPayload(byId.data);
 
       const byTracking = await supabase.from('orders')
-        .select('id,tracking_number,status,driver_id,data_payload,created_at')
+        .select('id,tracking_number,status,driver_id,data_payload,created_at,updated_at')
         .eq('tracking_number', id).maybeSingle();
       if (byTracking.error) {
         console.error('[Database] Shipment lookup by tracking number failed.', byTracking.error.code || 'UNKNOWN');
