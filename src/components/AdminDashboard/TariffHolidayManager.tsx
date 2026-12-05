@@ -154,10 +154,6 @@ export const TariffHolidayManager: React.FC = () => {
             <span className="block text-slate-300">{isDe ? 'Bundesland' : 'Federal state'}</span>
             <select value={settings.selectedState} onChange={e => setSettings(previous => ({ ...previous, selectedState: e.target.value as GermanFederalState }))} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-white">
               <option value="HE">Hessen</option>
-              <option value="ALL_MIX">{isDe ? 'Gemischte Bundesländer' : 'Mixed federal states'}</option>
-              <option value="BY">Bayern</option>
-              <option value="NW">Nordrhein-Westfalen</option>
-              <option value="BW">Baden-Württemberg</option>
             </select>
           </label>
           <label className="space-y-1">
