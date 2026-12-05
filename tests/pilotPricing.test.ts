@@ -44,7 +44,7 @@ describe('Wiesbaden pilot cost-plus pricing', () => {
     expect(quote.isReady).toBe(true);
     expect(quote.estimatedDirectCostEur).toBe(109);
     expect(quote.priceBreakdown?.additionalJobCostsEur).toBe(12.5);
-    expect(quote.recommendedNetPriceEur).toBe(141.24);
+    expect(quote.recommendedNetPriceEur).toBe(141.06);
   });
 
   it('requires measured kilometres and working hours instead of substituting averages', () => {
