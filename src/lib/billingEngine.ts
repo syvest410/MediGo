@@ -192,7 +192,7 @@ function getTaxTreatment(
       vatRatePercent: 0,
       vatEur: 0,
       totalGrossEur: netPrice,
-      taxNote: 'Small-business VAT treatment selected. Eligibility and invoice wording under § 19 UStG must be verified before use.',
+      taxNote: 'Kleinunternehmer treatment selected. Under current § 19 UStG rules, the prior-year total turnover must not exceed €25,000 and current-year total turnover must not exceed €100,000. Verify eligibility, turnover calculation and invoice wording with a tax adviser before use.',
     };
   }
 
