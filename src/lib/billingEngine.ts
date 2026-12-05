@@ -192,7 +192,7 @@ function getTaxTreatment(
       vatRatePercent: 0,
       vatEur: 0,
       totalGrossEur: netPrice,
-      taxNote: 'Kleinunternehmer treatment selected. Under current § 19 UStG rules, the prior-year total turnover must not exceed €25,000 and current-year total turnover must not exceed €100,000. Verify eligibility, turnover calculation and invoice wording with a tax adviser before use.',
+      taxNote: 'Kleinunternehmer treatment selected. For a newly commenced business, the relevant commencement-year turnover threshold is generally €25,000; in subsequent years the prior-year €25,000 and current-year €100,000 tests apply. Confirm total-turnover calculation, any prior business activity and invoice wording under § 19 UStG with a tax adviser before use.',
     };
   }
 
