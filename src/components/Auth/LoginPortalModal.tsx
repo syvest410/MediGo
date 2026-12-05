@@ -21,7 +21,7 @@ export const LoginPortalModal: React.FC<LoginPortalModalProps> = ({ isOpen, onCl
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="account-session-title">
-      <section ref={dialogRef} tabIndex={-1} className="w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-900 p-5 sm:p-6 text-slate-100 shadow-2xl space-y-5">
+      <div ref={dialogRef} tabIndex={-1} role="document" className="w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-900 p-5 sm:p-6 text-slate-100 shadow-2xl space-y-5">
         <header className="flex items-start justify-between gap-4 border-b border-slate-800 pb-4">
           <div>
             <h2 id="account-session-title" className="font-bold text-lg flex items-center gap-2">
@@ -64,7 +64,7 @@ export const LoginPortalModal: React.FC<LoginPortalModalProps> = ({ isOpen, onCl
             {isDe ? 'Schließen' : 'Close'}
           </button>
         </div>
-      </section>
+      </div>
     </div>
   );
 };
