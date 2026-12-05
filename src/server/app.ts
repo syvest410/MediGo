@@ -1116,6 +1116,13 @@ app.post('/api/orders/:id/transition', requireLiveShipmentOperations, requireAut
       existingOrder.chainOfCustodyLogs.push({
         ...context.pickupSignature,
         pinCodeVerified: false,
+        pinCode: undefined,
+        cryptoSignature: undefined,
+        coords: undefined,
+        gpsLatitude: undefined,
+        gpsLongitude: undefined,
+        gpsAccuracyMeters: undefined,
+        deviceId: undefined,
         id: `COC-${crypto.randomUUID()}`,
         orderId: existingOrder.id,
         timestamp: new Date().toISOString(),
@@ -1348,6 +1355,9 @@ app.post('/api/orders/:id/chain-of-custody', requireLiveShipmentOperations, requ
       serverIngestedAt: new Date().toISOString(),
       // A caller-supplied PIN boolean/signature/GPS value is not independent verification.
       pinCodeVerified: false,
+      pinCode: undefined,
+      cryptoSignature: undefined,
+      coords: undefined,
       gpsLatitude: undefined,
       gpsLongitude: undefined,
       gpsAccuracyMeters: undefined,
