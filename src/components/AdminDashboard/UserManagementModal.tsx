@@ -60,6 +60,16 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
   const [facilityAddress, setFacilityAddress] = useState('');
   const [phone, setPhone] = useState('');
   const [vehicleRegNumber, setVehicleRegNumber] = useState('');
+  // New facility registration fields. Only actual, verified business contacts belong here.
+  const [facilityNameInput, setFacilityNameInput] = useState('');
+  const [facilityRecordType, setFacilityRecordType] = useState<Organization['type']>('LABORATORY');
+  const [facilityAgreementRef, setFacilityAgreementRef] = useState('');
+  const [facilityStreetInput, setFacilityStreetInput] = useState('');
+  const [facilityPostalInput, setFacilityPostalInput] = useState('');
+  const [facilityCityInput, setFacilityCityInput] = useState('');
+  const [facilityContactEmailInput, setFacilityContactEmailInput] = useState('');
+  const [facilityContactPhoneInput, setFacilityContactPhoneInput] = useState('');
+
 
   // Credentials copy card
   const [createdCredentials, setCreatedCredentials] = useState<{
@@ -138,23 +148,105 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
       setIsLoading(false);
     }
   };
+  const handleCreateFacility = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setErrorMsg('');
+    setSuccessMsg('');
+
+    if (
+      !facilityNameInput.trim() ||
+      !facilityStreetInput.trim() ||
+      !facilityPostalInput.trim() ||
+      !facilityCityInput.trim() ||
+      !facilityContactEmailInput.trim() ||
+      !facilityContactPhoneInput.trim()
+    ) {
+      setErrorMsg(isDe
+        ? 'Bitte alle tatsächlichen Einrichtungs-, Adress- und Geschäftskontaktdaten ausfüllen.'
+        : 'Enter the facility name, real address and business contact details.');
+      return;
+    }
+
+    try {
+      const response = await apiFetch('/api/organizations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: facilityNameInput.trim(),
+          type: facilityRecordType,
+          contractNumber: facilityAgreementRef.trim() || undefined,
+          addressStreet: facilityStreetInput.trim(),
+          postalCode: facilityPostalInput.trim(),
+          city: facilityCityInput.trim(),
+          state: 'HE',
+          contactEmail: facilityContactEmailInput.trim(),
+          contactPhone: facilityContactPhoneInput.trim(),
+        }),
+      });
+      const result = await parseJsonSafe<{ organization?: Organization; message?: string }>(response);
+      if (!response.ok || !result?.organization) {
+        setErrorMsg(result?.message || (isDe ? 'Einrichtung konnte nicht gespeichert werden.' : 'Facility could not be saved.'));
+        return;
+      }
+
+      setOrganizations(previous => {
+        const withoutDuplicate = previous.filter(item => item.id !== result.organization!.id);
+        return [...withoutDuplicate, result.organization!].sort((a, b) => a.name.localeCompare(b.name));
+      });
+      setSuccessMsg(isDe
+        ? 'Einrichtung gespeichert. Ein Benutzerkonto wird nur mit tatsächlicher Vertragsreferenz freigeschaltet.'
+        : 'Facility saved. A facility login can only be provisioned with a real agreement reference.');
+      setFacilityNameInput('');
+      setFacilityAgreementRef('');
+      setFacilityStreetInput('');
+      setFacilityPostalInput('');
+      setFacilityCityInput('');
+      setFacilityContactEmailInput('');
+      setFacilityContactPhoneInput('');
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : (isDe ? 'Netzwerkfehler.' : 'Network error.'));
+    }
+  };
+
+
+  const [selectedOrganizationId, setSelectedOrganizationId] = useState('');
 
   const handleRoleChange = (newRole: Role) => {
     setRole(newRole);
-    if (newRole === 'CLIENT_CLINIC') {
-      setFacilityType('CLINIC');
-      if (!contractNumber) setContractNumber(`CTR-2026-CLN-${Math.floor(100 + Math.random() * 900)}`);
-    } else if (newRole === 'LAB_STAFF') {
-      setFacilityType('LABORATORY');
-      if (!contractNumber) setContractNumber(`CTR-2026-LAB-${Math.floor(100 + Math.random() * 900)}`);
-    } else if (newRole === 'DRIVER') {
-      setFacilityType('COURIER');
+    setSelectedOrganizationId('');
+    setOrganization('');
+    setContractNumber('');
+    setFacilityAddress('');
+    setVehicleRegNumber('');
+    if (newRole === 'CLIENT_CLINIC') setFacilityType('CLINIC');
+    else if (newRole === 'LAB_STAFF') setFacilityType('LABORATORY');
+    else if (newRole === 'DRIVER') setFacilityType('COURIER');
+    else setFacilityType('HQ');
+  };
+
+  const eligibleFacilities = organizations.filter(org =>
+    org.active !== false &&
+    Boolean(org.contractNumber) &&
+    (role === 'LAB_STAFF'
+      ? org.type === 'LABORATORY'
+      : role === 'CLIENT_CLINIC'
+        ? org.type === 'CLINIC' || org.type === 'HOSPITAL'
+        : false)
+  );
+
+  const selectFacility = (id: string) => {
+    setSelectedOrganizationId(id);
+    const facility = organizations.find(org => org.id === id);
+    if (!facility) {
+      setOrganization('');
       setContractNumber('');
-      if (!vehicleRegNumber) setVehicleRegNumber('WI-MG ' + Math.floor(1000 + Math.random() * 9000));
-    } else {
-      setFacilityType('HQ');
-      setContractNumber('');
+      setSelectedOrganizationId('');
+      setFacilityAddress('');
+      return;
     }
+    setOrganization(facility.name);
+    setContractNumber(facility.contractNumber || '');
+    setFacilityAddress([facility.addressStreet, facility.postalCode, facility.city].filter(Boolean).join(', '));
   };
 
   const handleCreateUser = async (e: React.FormEvent) => {
@@ -168,8 +260,10 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
     }
 
     // Validate contract number requirement
-    if ((role === 'CLIENT_CLINIC' || role === 'LAB_STAFF') && !contractNumber.trim()) {
-      setErrorMsg('Contract Number is strictly mandatory for Clinics and Laboratories.');
+    if ((role === 'CLIENT_CLINIC' || role === 'LAB_STAFF') && (!selectedOrganizationId || !contractNumber.trim())) {
+      setErrorMsg(isDe
+        ? 'Bitte zuerst eine aktive Einrichtung mit einer echten Vertragsreferenz auswählen.'
+        : 'Select an active facility with its real agreement reference first.');
       return;
     }
 
@@ -191,6 +285,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
           role,
           phone: phone.trim(),
           organization: organization.trim(),
+          organizationId: selectedOrganizationId || undefined,
           contractNumber: contractNumber.trim(),
           facilityType,
           facilityAddress: facilityAddress.trim(),
@@ -282,7 +377,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
 
   const copyCredentialsToClipboard = () => {
     if (!createdCredentials) return;
-    const text = `--- BioDispatch MediGo Access Credentials ---
+    const text = `--- MediGo Access Credentials ---
 Name: ${createdCredentials.name}
 Role: ${createdCredentials.role}
 Email: ${createdCredentials.email}
@@ -498,7 +593,7 @@ Login URL: ${window.location.origin}`;
                               )}
                             </td>
                             <td className="p-3">
-                              <div className="text-slate-300 truncate max-w-[180px]">{u.organization || 'MediGo Hessen'}</div>
+                              <div className="text-slate-300 truncate max-w-[180px]">{u.organization || '—'}</div>
                               {u.phone && <div className="text-[10px] text-slate-500 font-mono">{u.phone}</div>}
                             </td>
                             <td className="p-3 text-center">
@@ -514,16 +609,16 @@ Login URL: ${window.location.origin}`;
                               </button>
                             </td>
                             <td className="p-3 text-right">
-                              {u.email.toLowerCase() !== 'nsansvester89@gmail.com' ? (
+                              {u.id !== currentUser?.id ? (
                                 <button
                                   onClick={() => handleDeleteUser(u.id)}
                                   className="text-slate-500 hover:text-rose-400 p-1 rounded hover:bg-rose-950/40 transition-colors"
-                                  title="Delete user"
+                                  title={isDe ? 'Benutzerkonto löschen' : 'Delete user'}
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
                               ) : (
-                                <span className="text-[10px] text-amber-500 font-bold">Master</span>
+                                <span className="text-[10px] text-amber-500 font-bold">{isDe ? 'Angemeldet' : 'Current user'}</span>
                               )}
                             </td>
                           </tr>
@@ -533,7 +628,61 @@ Login URL: ${window.location.origin}`;
                   </table>
                 </div>
               ) : (
-                <div className="border border-slate-800 rounded-xl overflow-hidden bg-slate-950">
+                <div className="space-y-4">
+                  <form onSubmit={handleCreateFacility} className="rounded-xl border border-slate-800 bg-slate-950 p-4 space-y-3">
+                    <div className="space-y-1">
+                      <h4 className="font-bold text-sm text-white">{isDe ? 'Tatsächliche medizinische Einrichtung registrieren' : 'Register an actual healthcare facility'}</h4>
+                      <p className="text-[11px] leading-5 text-slate-400">
+                        {isDe
+                          ? 'Nur echte Einrichtungen und verifizierte Geschäftskontakte eintragen. Keine Testnamen, erfundenen Vertragsnummern oder privaten Kontaktdaten verwenden.'
+                          : 'Enter only real facilities and verified business contacts. Do not use sample names, invented agreement references or private contact details.'}
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      <label className="space-y-1">
+                        <span className="block text-[11px] font-semibold text-slate-300">{isDe ? 'Einrichtungsname' : 'Facility name'}</span>
+                        <input required value={facilityNameInput} onChange={event => setFacilityNameInput(event.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-sm text-white" placeholder={isDe ? 'Tatsächlicher Name' : 'Actual legal name'}/>
+                      </label>
+                      <label className="space-y-1">
+                        <span className="block text-[11px] font-semibold text-slate-300">{isDe ? 'Einrichtungstyp' : 'Facility type'}</span>
+                        <select value={facilityRecordType} onChange={event => setFacilityRecordType(event.target.value as Organization['type'])} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-sm text-white">
+                          <option value="LABORATORY">{isDe ? 'Labor' : 'Laboratory'}</option>
+                          <option value="CLINIC">{isDe ? 'Klinik' : 'Clinic'}</option>
+                          <option value="HOSPITAL">{isDe ? 'Krankenhaus' : 'Hospital'}</option>
+                          <option value="CARE_HOME">{isDe ? 'Pflegeeinrichtung' : 'Care home'}</option>
+                          <option value="PHARMACY">{isDe ? 'Apotheke' : 'Pharmacy'}</option>
+                        </select>
+                      </label>
+                      <label className="space-y-1">
+                        <span className="block text-[11px] font-semibold text-slate-300">{isDe ? 'Echte Vertragsreferenz (optional, nur falls vereinbart)' : 'Real agreement reference (optional, only if agreed)'}</span>
+                        <input value={facilityAgreementRef} onChange={event => setFacilityAgreementRef(event.target.value.toUpperCase())} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-sm text-white font-mono" placeholder={isDe ? 'Keine Nummer erfinden' : 'Do not invent a number'}/>
+                      </label>
+                      <label className="space-y-1 sm:col-span-2">
+                        <span className="block text-[11px] font-semibold text-slate-300">{isDe ? 'Straße und Hausnummer' : 'Street address'}</span>
+                        <input required value={facilityStreetInput} onChange={event => setFacilityStreetInput(event.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-sm text-white" placeholder={isDe ? 'Tatsächliche Anschrift' : 'Real street address'}/>
+                      </label>
+                      <label className="space-y-1">
+                        <span className="block text-[11px] font-semibold text-slate-300">{isDe ? 'Postleitzahl' : 'Postal code'}</span>
+                        <input required value={facilityPostalInput} onChange={event => setFacilityPostalInput(event.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-sm text-white"/>
+                      </label>
+                      <label className="space-y-1">
+                        <span className="block text-[11px] font-semibold text-slate-300">{isDe ? 'Stadt' : 'City'}</span>
+                        <input required value={facilityCityInput} onChange={event => setFacilityCityInput(event.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-sm text-white"/>
+                      </label>
+                      <label className="space-y-1">
+                        <span className="block text-[11px] font-semibold text-slate-300">{isDe ? 'Geschäftliche E-Mail' : 'Business contact email'}</span>
+                        <input required type="email" value={facilityContactEmailInput} onChange={event => setFacilityContactEmailInput(event.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-sm text-white"/>
+                      </label>
+                      <label className="space-y-1">
+                        <span className="block text-[11px] font-semibold text-slate-300">{isDe ? 'Geschäftliche Telefonnummer' : 'Business phone'}</span>
+                        <input required type="tel" value={facilityContactPhoneInput} onChange={event => setFacilityContactPhoneInput(event.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-sm text-white"/>
+                      </label>
+                    </div>
+                    <div className="flex justify-end">
+                      <button type="submit" className="rounded-lg bg-cyan-700 hover:bg-cyan-600 px-4 py-2 text-xs font-bold text-white">{isDe ? 'Einrichtung speichern' : 'Save facility'}</button>
+                    </div>
+                  </form>
+                  <div className="border border-slate-800 rounded-xl overflow-hidden bg-slate-950">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-slate-900 text-slate-400 font-semibold border-b border-slate-800">
                       <tr>
@@ -604,6 +753,7 @@ Login URL: ${window.location.origin}`;
                       )}
                     </tbody>
                   </table>
+                  </div>
                 </div>
               )}
             </div>
@@ -666,7 +816,7 @@ Login URL: ${window.location.origin}`;
                       }`}
                     >
                       <Building2 className="w-4 h-4 mb-1 text-emerald-400" />
-                      <span className="font-bold">Hospital Clinic</span>
+                      <span className="font-bold">{isDe ? "Klinik / Krankenhaus" : "Clinic / hospital"}</span>
                       <span className="text-[10px] opacity-75">Requires Contract #</span>
                     </button>
 
@@ -680,7 +830,7 @@ Login URL: ${window.location.origin}`;
                       }`}
                     >
                       <FlaskConical className="w-4 h-4 mb-1 text-purple-400" />
-                      <span className="font-bold">Diagnostic Lab</span>
+                      <span className="font-bold">{isDe ? "Labor" : "Laboratory"}</span>
                       <span className="text-[10px] opacity-75">Requires Contract #</span>
                     </button>
 
@@ -694,7 +844,7 @@ Login URL: ${window.location.origin}`;
                       }`}
                     >
                       <Truck className="w-4 h-4 mb-1 text-cyan-400" />
-                      <span className="font-bold">Medical Courier</span>
+                      <span className="font-bold">{isDe ? "Kurier" : "Courier"}</span>
                       <span className="text-[10px] opacity-75">Driver Profile</span>
                     </button>
 
@@ -708,7 +858,7 @@ Login URL: ${window.location.origin}`;
                       }`}
                     >
                       <ShieldCheck className="w-4 h-4 mb-1 text-blue-400" />
-                      <span className="font-bold">Dispatcher</span>
+                      <span className="font-bold">{isDe ? "Disposition" : "Dispatcher"}</span>
                       <span className="text-[10px] opacity-75">Dispatch Staff</span>
                     </button>
                   </div>
@@ -722,7 +872,7 @@ Login URL: ${window.location.origin}`;
                       type="text"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      placeholder="e.g. Dr. Thomas Weber or Schwester Petra"
+                      placeholder={isDe ? "Tatsächlicher Name des Mitarbeiters" : "Actual staff member name"}
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-500"
                       required
                     />
@@ -734,7 +884,7 @@ Login URL: ${window.location.origin}`;
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="e.g. virchow.infekt@charite.de"
+                      placeholder={isDe ? "Geschäftliche E-Mail-Adresse" : "Business email address"}
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-cyan-500"
                       required
                     />
@@ -746,21 +896,31 @@ Login URL: ${window.location.origin}`;
                       type="text"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Minimum 8 characters (letters, numbers, symbols)"
+                      placeholder={isDe ? "Mindestens 12 Zeichen" : "At least 12 characters"}
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-cyan-500"
                       required
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <label className="font-semibold text-slate-300">Hospital / Company / Lab Organization</label>
-                    <input
-                      type="text"
-                      value={organization}
-                      onChange={(e) => setOrganization(e.target.value)}
-                      placeholder="e.g. Musterklinikum Frankfurt or Musterlabor"
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-500"
-                    />
+                    <label className="font-semibold text-slate-300">{isDe ? 'Zugeordnete Einrichtung' : 'Linked facility'}</label>
+                    {(role === 'CLIENT_CLINIC' || role === 'LAB_STAFF') ? (
+                      <input
+                        type="text"
+                        value={organization}
+                        readOnly
+                        placeholder={isDe ? 'Über die verifizierte Einrichtung auswählen' : 'Select from verified facilities below'}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-400"
+                      />
+                    ) : (
+                      <input
+                        type="text"
+                        value={organization}
+                        onChange={(e) => setOrganization(e.target.value)}
+                        placeholder={isDe ? 'Nur tatsächliche Organisation angeben' : 'Enter an actual organization only'}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-500"
+                      />
+                    )}
                   </div>
                 </div>
 
@@ -772,31 +932,39 @@ Login URL: ${window.location.origin}`;
                       <span>Authorized Transport Contract & Facility Specifications</span>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label className="font-semibold text-emerald-200">Contract Number (Mandatory) *</label>
-                        <input
-                          type="text"
-                          value={contractNumber}
-                          onChange={(e) => setContractNumber(e.target.value.toUpperCase())}
-                          placeholder="e.g. CTR-2026-UKF-HE-01"
-                          className="w-full bg-slate-950 border border-emerald-700/80 rounded-xl px-3 py-2 text-white font-mono font-bold text-cyan-300 focus:outline-none focus:border-emerald-500"
+                    <div className="space-y-3">
+                      <label className="block space-y-1">
+                        <span className="font-semibold text-emerald-200">{isDe ? 'Aktive registrierte Einrichtung mit Vereinbarung' : 'Active registered facility with agreement'} *</span>
+                        <select
+                          value={selectedOrganizationId}
+                          onChange={event => selectFacility(event.target.value)}
                           required
-                        />
-                        <span className="text-[10px] text-emerald-400/80 block">
-                          Identifies billing tariffs and transport agreements.
-                        </span>
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="font-semibold text-slate-300">Facility Address</label>
-                        <input
-                          type="text"
-                          value={facilityAddress}
-                          onChange={(e) => setFacilityAddress(e.target.value)}
-                          placeholder="e.g. Theodor-Stern-Kai 7, 60590 Frankfurt"
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-500"
-                        />
+                          className="w-full bg-slate-950 border border-emerald-700/80 rounded-xl px-3 py-2 text-white"
+                        >
+                          <option value="">{isDe ? 'Einrichtung auswählen …' : 'Select a facility …'}</option>
+                          {eligibleFacilities.map(facility => (
+                            <option key={facility.id} value={facility.id}>
+                              {facility.name} · {facility.contractNumber}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {eligibleFacilities.length === 0 && (
+                        <p className="rounded-lg border border-amber-700/60 bg-amber-950/25 p-3 text-[11px] leading-5 text-amber-100/85">
+                          {isDe
+                            ? 'Keine aktive Einrichtung mit echter Vertragsreferenz vorhanden. Zuerst eine tatsächliche Einrichtung im Reiter „Kliniken & Verträge“ registrieren und erst nach Vereinbarung eine echte Referenz hinterlegen.'
+                            : 'No active facility with a real agreement reference is available. Register the actual facility in the Facilities tab first and add an agreement reference only after it has genuinely been agreed.'}
+                        </p>
+                      )}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <span className="block text-[11px] font-semibold text-slate-400">{isDe ? 'Vereinbarungsreferenz (aus Einrichtungsdatensatz)' : 'Agreement reference (from facility record)'}</span>
+                          <div className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-slate-300">{contractNumber || '—'}</div>
+                        </div>
+                        <div className="space-y-1">
+                          <span className="block text-[11px] font-semibold text-slate-400">{isDe ? 'Einrichtungsanschrift (aus Datensatz)' : 'Facility address (from record)'}</span>
+                          <div className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-slate-300 min-h-[38px]">{facilityAddress || '—'}</div>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -817,7 +985,7 @@ Login URL: ${window.location.origin}`;
                           type="text"
                           value={vehicleRegNumber}
                           onChange={(e) => setVehicleRegNumber(e.target.value.toUpperCase())}
-                          placeholder="e.g. F-MG 7741 (Thermo Van)"
+                          placeholder={isDe ? "Nur tatsächliches Kennzeichen" : "Actual vehicle registration only"}
                           className="w-full bg-slate-950 border border-cyan-700 rounded-xl px-3 py-2 text-white font-mono text-cyan-300 focus:outline-none focus:border-cyan-500"
                         />
                       </div>
@@ -828,7 +996,7 @@ Login URL: ${window.location.origin}`;
                           type="text"
                           value={phone}
                           onChange={(e) => setPhone(e.target.value)}
-                          placeholder="+49 171 0000000"
+                          placeholder="+49 …"
                           className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-cyan-500"
                         />
                       </div>
@@ -860,7 +1028,7 @@ Login URL: ${window.location.origin}`;
                     <div>
                       <h4 className="font-bold text-sm text-white">Supabase PostgreSQL Connection</h4>
                       <p className="text-[11px] text-slate-400">
-                        High-availability PostgreSQL database for UN 3373 medical logistics
+                        {isDe ? "Technischer Datenbankstatus – kein Nachweis einer Transportfreigabe." : "Technical database status — not evidence of transport authorisation."}
                       </p>
                     </div>
                   </div>
@@ -875,7 +1043,7 @@ Login URL: ${window.location.origin}`;
                       }}
                       disabled={isVerifyingDb}
                       className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs flex items-center space-x-1.5 transition-all border border-slate-700 font-medium"
-                      title="Re-query Supabase to check if tables exist"
+                      title="Check server database tables and readiness"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${isVerifyingDb ? 'animate-spin' : ''}`} />
                       <span>{isVerifyingDb ? 'Checking...' : 'Check Connection'}</span>
@@ -883,18 +1051,22 @@ Login URL: ${window.location.origin}`;
 
                     <span
                       className={`px-2.5 py-1 rounded-full text-xs font-mono font-bold ${
-                        dbStatus?.tablesCreated
+                        dbStatus?.tablesCreated && dbStatus.existingDataReviewed !== false
                           ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
-                          : dbStatus?.supabaseConfigured
-                          ? 'bg-amber-950 text-amber-300 border border-amber-800 animate-pulse'
-                          : 'bg-slate-900 text-slate-400 border border-slate-800'
+                          : dbStatus?.tablesCreated
+                            ? 'bg-amber-950 text-amber-300 border border-amber-800'
+                            : dbStatus?.supabaseConfigured
+                              ? 'bg-amber-950 text-amber-300 border border-amber-800'
+                              : 'bg-rose-950 text-rose-300 border border-rose-800'
                       }`}
                     >
-                      {dbStatus?.tablesCreated
-                        ? 'Connected & Tables Active'
-                        : dbStatus?.supabaseConfigured
-                        ? 'Connected (Tables Missing)'
-                        : 'Standby: Local Storage'}
+                      {dbStatus?.tablesCreated && dbStatus.existingDataReviewed !== false
+                        ? (isDe ? 'Tabellen verfügbar' : 'Tables available')
+                        : dbStatus?.tablesCreated && dbStatus.existingDataReviewed === false
+                          ? (isDe ? 'Datenprüfung erforderlich' : 'Existing data review required')
+                          : dbStatus?.supabaseConfigured
+                            ? (isDe ? 'Tabellen fehlen' : 'Tables missing')
+                            : (isDe ? 'Datenbank nicht verfügbar' : 'Database unavailable')}
                     </span>
                   </div>
                 </div>
@@ -908,7 +1080,21 @@ Login URL: ${window.location.origin}`;
                         Supabase Project Connected, but Database Tables Have Not Been Created Yet
                       </p>
                       <p className="text-[11px] text-amber-200/90 leading-relaxed">
-                        The backend successfully verified connection to your project (<code>{dbStatus.supabaseUrl}</code>), but PostgreSQL tables <code>public.users</code> and <code>public.orders</code> do not exist yet. Please run the SQL migration script below in your Supabase SQL Editor.
+                        The server database is configured, but one or more required tables are missing. Review and apply the SQL migration in your Supabase SQL Editor.
+                      </p>
+                    </div>
+                  </div>
+                ) : dbStatus?.tablesCreated && dbStatus.existingDataReviewed === false ? (
+                  <div className="bg-amber-950/60 border border-amber-700/80 p-3 rounded-lg flex items-start space-x-3 text-amber-200">
+                    <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <p className="font-bold text-xs text-amber-300">
+                        {isDe ? 'Bestehende Datenprüfung nicht bestätigt' : 'Existing database data has not been reviewed'}
+                      </p>
+                      <p className="text-[11px] leading-relaxed">
+                        {isDe
+                          ? 'Die Datenbank ist erreichbar. Benutzer-, Einrichtungs-, Auftrags- und Auditdaten bleiben verborgen, bis der Betreiber echte Datensätze von alten Testdaten unterschieden und MEDIGO_EXISTING_DATA_REVIEWED=true gesetzt hat. Keine Datensätze werden automatisch gelöscht.'
+                          : 'The database is reachable. User, facility, shipment and audit records remain hidden until the owner has distinguished genuine records from legacy test data and set MEDIGO_EXISTING_DATA_REVIEWED=true. No records are automatically deleted.'}
                       </p>
                     </div>
                   </div>
@@ -917,10 +1103,10 @@ Login URL: ${window.location.origin}`;
                     <Check className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
                     <div>
                       <p className="font-bold text-xs text-emerald-300">
-                        Supabase PostgreSQL Tables Verified & Synchronized
+                        {isDe ? 'Erforderliche Datenbanktabellen erreichbar' : 'Required database tables are reachable'}
                       </p>
                       <p className="text-[11px] text-emerald-200/90">
-                        All UN 3373 medical courier personnel, facilities, orders, and telemetry logs are persisting directly to your Supabase PostgreSQL instance.
+                        {isDe ? 'Die erforderlichen Datenbanktabellen sind erreichbar. Bestehende Datensätze bleiben bis zur gesonderten Betreiberprüfung gesperrt.' : 'Required database tables are reachable. Existing records remain hidden until the owner completes the separate data review.'}
                       </p>
                     </div>
                   </div>
@@ -936,9 +1122,9 @@ Login URL: ${window.location.origin}`;
                     <span className="text-base font-bold text-white font-mono">{dbStatus?.orderCount || 0}</span>
                   </div>
                   <div className="bg-slate-900 p-2.5 rounded-lg border border-slate-800 col-span-2">
-                    <span className="text-[10px] text-slate-500 block">Supabase Endpoint</span>
-                    <span className="text-xs font-mono text-cyan-400 truncate block">
-                      {dbStatus?.supabaseUrl || 'Standby (Provide SUPABASE_URL in Settings)'}
+                    <span className="text-[10px] text-slate-500 block">{isDe ? 'Serververbindung' : 'Server connection'}</span>
+                    <span className="text-xs font-mono text-slate-300 truncate block">
+                      {dbStatus?.supabaseConfigured ? (isDe ? 'Serverseitige Zugangsdaten konfiguriert' : 'Server-side credentials configured') : (isDe ? 'Nicht konfiguriert' : 'Not configured')}
                     </span>
                   </div>
                 </div>
@@ -953,7 +1139,7 @@ Login URL: ${window.location.origin}`;
                       <span>PostgreSQL Migration Script (supabase-schema.sql)</span>
                     </h5>
                     <p className="text-[11px] text-slate-400">
-                      Creates <code>users</code>, <code>orders</code>, and <code>audit_logs</code> tables with seed records.
+                      Creates the required tables without inserting demo facilities or customer records.
                     </p>
                   </div>
 

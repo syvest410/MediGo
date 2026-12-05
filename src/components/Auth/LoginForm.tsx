@@ -28,6 +28,10 @@ export const LoginForm: React.FC<LoginFormProps> = ({
   const { language } = useLanguage();
   const isDe = language === 'de';
 
+  const databaseAvailable = dbStatus?.provider === 'supabase' && dbStatus.tablesCreated === true;
+  const dataReviewPending = databaseAvailable && dbStatus?.existingDataReviewed === false;
+  const databaseReady = databaseAvailable && !dataReviewPending;
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -48,7 +52,11 @@ export const LoginForm: React.FC<LoginFormProps> = ({
 
     if (!result.success) {
       setError(result.error || (isDe ? 'Authentifizierung fehlgeschlagen. Bitte Zugangsdaten prüfen.' : 'Authentication failed. Please check your credentials.'));
+      return;
     }
+
+    onNavigate('/');
+
   };
 
   return (
@@ -80,16 +88,16 @@ export const LoginForm: React.FC<LoginFormProps> = ({
           <div className="inline-flex items-center space-x-2 bg-slate-900 border border-slate-800 rounded-full px-3 py-1 text-xs text-cyan-400 shadow-inner">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
             <span className="font-semibold uppercase tracking-wider font-mono text-xs">
-              ADR P650 • UN 3373 Category B
+              MEDIGO PILOT · NOT YET OPERATIONAL
             </span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-            BioDispatch <span className="text-cyan-400 font-light">MediGo</span>
+            <span className="text-red-500">Medi</span>Go
           </h1>
           <p className="text-xs text-slate-300 max-w-xs mx-auto">
             {isDe
-              ? 'Hessen Probenkurier-Logistik & Digitale Chain-of-Custody (Wiesbaden Hub)'
-              : 'Hessen Medical Specimen Courier Logistics & Digital Chain of Custody System'}
+              ? 'Vorbereitungsphase für einen geplanten B2B-Pilot in Wiesbaden. Keine Probenaufträge.'
+              : 'Pre-launch preparation for a planned B2B pilot in Wiesbaden. No specimen orders.'}
           </p>
         </div>
 
@@ -100,17 +108,29 @@ export const LoginForm: React.FC<LoginFormProps> = ({
             <span className="text-slate-300 font-medium">{isDe ? 'Datenbank:' : 'Database:'}</span>
             <span
               className={`font-mono text-xs font-bold px-1.5 py-0.5 rounded ${
-                dbStatus?.provider === 'supabase'
+                databaseReady
                   ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
-                  : 'bg-blue-950 text-cyan-300 border border-blue-800'
+                  : dataReviewPending
+                    ? 'bg-amber-950 text-amber-300 border border-amber-800'
+                    : 'bg-rose-950 text-rose-300 border border-rose-800'
               }`}
             >
-              {dbStatus?.provider === 'supabase' ? (isDe ? 'Supabase (Verbunden)' : 'Supabase (Connected)') : (isDe ? 'Persistente Server-DB' : 'Server Persistent Database')}
+              {databaseReady
+                ? (isDe ? 'Datenbank verfügbar' : 'Database available')
+                : dataReviewPending
+                  ? (isDe ? 'Datenprüfung erforderlich' : 'Existing data review required')
+                  : (isDe ? 'Datenbank nicht verfügbar' : 'Database unavailable')}
             </span>
           </div>
           <div className="flex items-center space-x-1 text-xs text-slate-300">
-            <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-            <span>{isDe ? 'Auth Aktiv' : 'Auth Verified'}</span>
+            {databaseReady
+              ? <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+              : <AlertCircle className={`w-3 h-3 ${dataReviewPending ? 'text-amber-400' : 'text-rose-400'}`} />}
+            <span>{databaseReady
+              ? (isDe ? 'Datenbankprüfung erfolgreich' : 'Database readiness checked')
+              : dataReviewPending
+                ? (isDe ? 'Anmeldung gesperrt: Betreiberprüfung ausstehend' : 'Sign-in blocked: owner review pending')
+                : (isDe ? 'Anmeldung derzeit nicht möglich' : 'Sign-in currently unavailable')}</span>
           </div>
         </div>
 

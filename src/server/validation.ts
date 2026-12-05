@@ -28,7 +28,7 @@ export const PreTripCheckSchema = z.object({
   targetTempMaxCelsius: z.number().min(-50).max(60),
   driverSignatureBase64: z.string().min(20, 'Valid digital signature required.'),
   vehicleRegNumber: z.string().min(2).max(30),
-  approved: z.boolean().default(true),
+  approved: z.boolean().default(false),
   timestamp: z.string().optional(),
 }).strict();
 
@@ -41,7 +41,6 @@ export const CustodySignOffSchema = z.object({
   signatureBase64: z.string().min(20, 'Signature payload is required.'),
   cryptoSignature: z.string().max(512).optional(),
   pinCode: z.string().regex(/^\d{4}$/, 'Staff PIN must be a 4-digit number.').optional(),
-  pinCodeVerified: z.boolean().optional(),
   scannedBarcodes: z.array(z.string().min(2).max(100)).min(1, 'At least one specimen barcode is mandatory.'),
   timestamp: z.string().optional(),
   clientRecordedAt: z.string().optional(),
@@ -206,7 +205,7 @@ export const CreateOrderSchema = z.object({
   specimenBoxCount: z.number().int().positive().max(500).default(1),
   barcodeList: z.array(z.string().min(1).max(100)).min(1, 'At least one barcode is required.'),
   specialNotes: z.string().max(1000).optional(),
-  p650Verified: z.boolean().default(true),
+  p650Verified: z.boolean().default(false),
   createdById: z.string().max(100).optional(),
   createdByOrg: z.string().max(100).optional(),
   driverId: z.string().max(100).optional(),

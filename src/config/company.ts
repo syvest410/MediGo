@@ -1,9 +1,10 @@
 /**
- * MediGo Hessen - Company & Regulatory Information Configuration
- * 
- * ACHTUNG: Niemals rechtliche, firmenbezogene, genehmigungs- oder
- * behördliche Daten erfinden. Alle Stammdaten müssen zentral hier gepflegt werden.
- * Platzhalter im Format [PLATZHALTER EINTRAGEN] sind bei Inbetriebnahme auszufüllen.
+ * MediGo pre-launch company profile.
+ *
+ * Do not turn the planned Wiesbaden base into a registered-office address.
+ * Do not invent an operator name, legal form, contacts, registrations,
+ * tax status, authority approvals, data protection officer or certificates.
+ * Complete this profile from the actual business registration and signed provider records.
  */
 
 export interface CompanyCertificate {
@@ -17,6 +18,8 @@ export interface CompanyConfig {
   name: string;
   legalForm: string;
   brandName: string;
+  preLaunch: boolean;
+  operatingBase: string;
   address: {
     street: string;
     zip: string;
@@ -36,6 +39,7 @@ export interface CompanyConfig {
     number: string;
   };
   vatId: string;
+  wirtschaftId: string;
   supervisoryAuthority: {
     name: string;
     address: string;
@@ -66,87 +70,103 @@ export interface CompanyConfig {
 }
 
 export const companyConfig: CompanyConfig = {
-  name: '[FIRMENNAME EINTRAGEN]',
-  legalForm: '[RECHTSFORM EINTRAGEN, Z.B. GMBH]',
+  name: '',
+  legalForm: '',
   brandName: 'MediGo',
+  preLaunch: true,
+  operatingBase: 'Wiesbaden, Hessen (planned pilot base; not a registered business address)',
   address: {
-    street: '[STRASSE UND HAUSNUMMER EINTRAGEN]',
-    zip: '[POSTLEITZAHL EINTRAGEN]',
-    city: '[STADT EINTRAGEN, Z.B. WIESBADEN]',
+    street: '',
+    zip: '',
+    city: '',
     state: 'Hessen',
     country: 'Deutschland',
   },
   contact: {
-    email: '[KONTAKT-E-MAIL EINTRAGEN, Z.B. INFO@MEDIGO-HESSEN.DE]',
-    phone: '[TELEFONNUMMER EINTRAGEN]',
-    dispatchPhone: '[DISPOSITION-TELEFONNUMMER EINTRAGEN]',
-    emergencyPhone: '[NOTFALL-TELEFONNUMMER EINTRAGEN]',
+    email: '',
+    phone: '',
+    dispatchPhone: '',
   },
-  representatives: ['[GESCHÄFTSFÜHRER / VERTRETUNGSBERECHTIGTE EINTRAGEN]'],
+  representatives: [],
   register: {
-    court: '[AMTSGERICHT EINTRAGEN, Z.B. AMTSGERICHT WIESBADEN]',
-    number: '[HANDELSREGISTERNUMMER EINTRAGEN, Z.B. HRB 12345]',
+    court: '',
+    number: '',
   },
-  vatId: '[UST-IDNR. EINTRAGEN, Z.B. DE123456789]',
+  vatId: '',
+  wirtschaftId: '',
   supervisoryAuthority: {
-    name: '[ZUSTÄNDIGE AUFSICHTSBEHÖRDE EINTRAGEN, Z.B. REGIERUNGSPRÄSIDIUM DARMSTADT]',
-    address: '[ANSCHRIFT DER AUFSICHTSBEHÖRDE EINTRAGEN]',
+    name: '',
+    address: '',
   },
   serviceAreas: [
-    'Wiesbaden & Rheingau-Taunus',
-    'Frankfurt am Main & Main-Taunus',
-    'Mainz & Rheinhessen',
-    'Darmstadt & Kreis Groß-Gerau',
-    'Offenbach am Main & Kreis Offenbach',
+    'Wiesbaden, Hessen (planned starting area only; no service radius or operating hours are promised)',
   ],
   operatingHours: {
-    regular: 'Mo–Fr 07:00–19:00 Uhr',
-    specimenDispatch: 'Bereitschaft für dringende Laborproben nach individueller Vereinbarung',
+    regular: 'Noch kein Geschäftsbetrieb; keine Aufträge werden angenommen.',
+    specimenDispatch: 'Nicht verfügbar – Pilotbetrieb noch nicht freigegeben.',
   },
-  dataProtectionOfficer: {
-    name: '[DATENSCHUTZBEAUFTRAGTER EINTRAGEN ODER ENTFERNEN]',
-    email: '[DATENSCHUTZ-E-MAIL EINTRAGEN, Z.B. DATENSCHUTZ@MEDIGO-HESSEN.DE]',
-    phone: '[TELEFON DATENSCHUTZBEAUFTRAGTER EINTRAGEN]',
-  },
+  // Add a data protection officer only if one is legally required or appointed.
+  dataProtectionOfficer: undefined,
   dataProcessors: {
     hosting: {
-      provider: 'Vercel Inc. (340 S Lemon Ave #4133, Walnut, CA 91789, USA)',
-      location: '[SERVER-STANDORT VERCEL EINTRAGEN / EU-REGION FRANKFURT PRÜFEN]',
-      contractBasis: 'Data Processing Addendum (DPA) mit Standardvertragsklauseln (SCCs)',
+      provider: 'Vercel (deployment integration in this repository; actual project configuration and legal terms must be verified)',
+      location: 'Not verified – check the actual project region, logs, backups and subprocessors',
+      contractBasis: 'Not verified – do not claim a signed Art. 28 GDPR agreement or transfer safeguards until checked',
     },
     database: {
-      provider: 'Supabase Inc. (970 Folsom St, San Francisco, CA 94107, USA)',
-      location: '[SERVER-STANDORT SUPABASE EINTRAGEN / AWS FRANKFURT (eu-central-1) PRÜFEN]',
-      contractBasis: 'Data Processing Agreement (DPA) mit Standardvertragsklauseln (SCCs)',
+      provider: 'Supabase PostgreSQL (database integration in this repository; actual project and region must be verified)',
+      location: 'Not verified – check the actual project region, backups and subprocessors',
+      contractBasis: 'Not verified – do not claim a signed Art. 28 GDPR agreement or transfer safeguards until checked',
     },
   },
-  // Nur offiziell vorliegende, geprüfte Zertifikate hier eintragen.
   heldCertificates: [],
 };
 
 /**
- * Scan for unfilled placeholder markers in configuration
+ * Missing information required to prepare a proper provider notice.
+ * Optional fields (e.g. register number, VAT ID, DPO and supervisory authority)
+ * must be shown only when they genuinely apply.
  */
 export function getUnfilledCompanyPlaceholders(): string[] {
-  const unfilled: string[] = [];
-  const placeholderRegex = /\[.*EINTRAGEN.*\]/;
+  const required: Array<[string, string]> = [
+    ['name', companyConfig.name],
+    ['address.street', companyConfig.address.street],
+    ['address.zip', companyConfig.address.zip],
+    ['address.city', companyConfig.address.city],
+    ['contact.email', companyConfig.contact.email],
+  ];
 
-  function inspect(obj: any, prefix = ''): void {
-    if (!obj) return;
-    if (typeof obj === 'string') {
-      if (placeholderRegex.test(obj)) {
-        unfilled.push(`${prefix}: "${obj}"`);
-      }
-    } else if (Array.isArray(obj)) {
-      obj.forEach((item, index) => inspect(item, `${prefix}[${index}]`));
-    } else if (typeof obj === 'object') {
-      Object.keys(obj).forEach(key => {
-        const fullKey = prefix ? `${prefix}.${key}` : key;
-        inspect(obj[key], fullKey);
-      });
-    }
+  const missing = required
+    .filter(([, value]) => !value || !value.trim() || /\[.*\]/.test(value))
+    .map(([field]) => field);
+
+  if (companyConfig.contact.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(companyConfig.contact.email.trim())) {
+    missing.push('contact.email: invalid format');
+  }
+  if (Boolean(companyConfig.register.court.trim()) !== Boolean(companyConfig.register.number.trim())) {
+    missing.push('register_details: incomplete pair');
+  }
+  if (Boolean(companyConfig.supervisoryAuthority.name.trim()) !== Boolean(companyConfig.supervisoryAuthority.address.trim())) {
+    missing.push('supervisory_authority: incomplete name/address');
   }
 
-  inspect(companyConfig);
-  return unfilled;
+  if (companyConfig.preLaunch) missing.push('business_status: pre-launch only');
+  if (
+    companyConfig.dataProcessors.hosting.location.startsWith('Not verified')
+    || companyConfig.dataProcessors.database.location.startsWith('Not verified')
+  ) {
+    missing.push('data_processor_locations_and_transfer_review');
+  }
+  if (
+    companyConfig.dataProcessors.hosting.contractBasis.startsWith('Not verified')
+    || companyConfig.dataProcessors.database.contractBasis.startsWith('Not verified')
+  ) {
+    missing.push('data_processing_agreements_and_transfer_safeguards');
+  }
+
+  return missing;
+}
+
+export function isCompanyProfileReadyForPublication(): boolean {
+  return getUnfilledCompanyPlaceholders().length === 0;
 }

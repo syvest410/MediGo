@@ -6,13 +6,16 @@ import { authChannel } from '../lib/authChannel';
 export const IDLE_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes configurable idle timeout
 
 export interface DatabaseStatus {
-  provider: 'supabase' | 'local_persistent';
+  provider: 'supabase' | 'unavailable';
   supabaseConfigured: boolean;
   supabaseConnected?: boolean;
   tablesCreated?: boolean;
   missingTables?: string[];
   userCount: number;
   orderCount: number;
+  existingDataReviewed?: boolean;
+  existingOrderRowsFound?: number;
+  existingOrganizationRowsFound?: number;
   supabaseUrl?: string;
   message?: string;
 }
@@ -22,7 +25,7 @@ interface AuthContextType {
   token: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  login: (email: string, password: string) => Promise<{ success: boolean; error?: string; user?: User }>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
   updateSession: (user: User, token: string) => void;
@@ -185,7 +188,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [currentUser, resetIdleTimer]);
 
-  const login = async (email: string, password: string): Promise<{ success: boolean; error?: string }> => {
+  const login = async (email: string, password: string): Promise<{ success: boolean; error?: string; user?: User }> => {
     setIsLoading(true);
     try {
       const res = await fetch('/api/auth/login', {
@@ -205,19 +208,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { success: false, error: errorMsg };
       }
 
-      if (!data) {
+      if (!data || !data.user || typeof data.user.id !== 'string' || typeof data.user.role !== 'string') {
         setIsLoading(false);
-        return { success: false, error: `Server error (${res.status}). Please try again.` };
+        return { success: false, error: 'The authentication server returned an invalid user session.' };
       }
 
       const accessToken = data.accessToken || data.token;
+      if (typeof accessToken !== 'string' || !accessToken) {
+        setIsLoading(false);
+        return { success: false, error: 'The authentication server did not return an access token.' };
+      }
       setToken(accessToken);
       setMemoryToken(accessToken);
       setCurrentUser(data.user);
 
       setIsLoading(false);
       fetchDbStatus();
-      return { success: true };
+      return { success: true, user: data.user as User };
     } catch (err: any) {
       setIsLoading(false);
       return { success: false, error: err.message || 'Network error during login' };

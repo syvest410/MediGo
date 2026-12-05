@@ -1,7 +1,7 @@
 -- ====================================================================
--- MediGo v3 Architecture - Non-Destructive Supabase PostgreSQL Schema
--- Compliance: ApBetrO § 17, ADR P650, GDPR Art. 9/28, eIDAS Cryptography
--- NOTE: Safe & Non-Destructive. Preserves all existing tables and data.
+-- MediGo pre-launch PostgreSQL schema
+-- This schema provides storage only; it is not proof of ADR/P650, GDPR, ApBetrO or eIDAS compliance.
+-- Non-destructive table creation and additive column updates; review before applying to an existing project.
 -- ====================================================================
 
 -- 1. Create Organizations Table (Polymorphic Organization Schema)
@@ -24,22 +24,20 @@ CREATE TABLE IF NOT EXISTS public.organizations (
 CREATE INDEX IF NOT EXISTS idx_organizations_type ON public.organizations(type);
 CREATE INDEX IF NOT EXISTS idx_organizations_city ON public.organizations(city);
 
--- 2. Create Retention Policies Table (GDPR Art. 9 / ApBetrO § 17 Legal Basis)
+-- 2. Retention Policies Table
+-- Retention is purpose- and record-category-specific. No generic legal period is preselected.
 CREATE TABLE IF NOT EXISTS public.retention_policies (
   id TEXT PRIMARY KEY,
   code TEXT UNIQUE NOT NULL,
   name TEXT NOT NULL,
-  retention_period_days INT DEFAULT 1825 NOT NULL, -- 5 Years
+  retention_period_days INT NOT NULL,
   legal_basis TEXT NOT NULL,
   anonymize_instead_of_delete BOOLEAN DEFAULT TRUE NOT NULL,
   created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
 
-INSERT INTO public.retention_policies (id, code, name, retention_period_days, legal_basis, anonymize_instead_of_delete)
-VALUES
-  ('RET-APBETRO-5Y', 'APBETRO_SEC17_5YR', 'ApBetrO § 17 Statutory 5-Year Documentation', 1825, 'ApBetrO § 17 Abs. 2 / DSGVO Art. 6 Abs. 1 lit. c', TRUE),
-  ('RET-GDPR-ART9-ANON', 'GDPR_ART9_ANONYMIZED', 'GDPR Art. 9 Health Data Pseudonymization', 365, 'DSGVO Art. 9 Abs. 2 lit. h / BDSG § 22', TRUE)
-ON CONFLICT (code) DO NOTHING;
+-- Existing retention policies are preserved. Configure each policy only after a record-category legal review.
+ALTER TABLE public.retention_policies ALTER COLUMN retention_period_days DROP DEFAULT;
 
 -- 3. Update Users Table (Preserving all existing records while adding v3 fields)
 CREATE TABLE IF NOT EXISTS public.users (
@@ -201,24 +199,150 @@ BEGIN
   END IF;
 END $$;
 
--- 7. Seed Standard Organizations (Hessen Region Hubs) if not already present
-INSERT INTO public.organizations (id, name, type, contract_number, address_street, postal_code, city, state, contact_phone, contact_email)
-VALUES
-  ('ORG-UKF-01', 'Universitätsklinikum Frankfurt am Main', 'HOSPITAL', 'CTR-2026-UKF-HE-01', 'Theodor-Stern-Kai 7', '60590', 'Frankfurt am Main', 'HE', '+49 69 6301 0', 'probeneingang@kgu.de'),
-  ('ORG-SYNLAB-01', 'Biosammlungszentrum Hessen - Synlab MVZ', 'LABORATORY', 'CTR-2026-SYNLAB-04', 'Paul-Ehrlich-Straße 51', '60596', 'Frankfurt am Main', 'HE', '+49 69 7000 88', 'empfang@synlab-hessen.de'),
-  ('ORG-UKGM-01', 'Universitätsklinikum Gießen und Marburg', 'HOSPITAL', 'CTR-2026-UKGM-02', 'Baldingerstraße', '35043', 'Marburg', 'HE', '+49 6421 5860', 'dispatch@ukgm.de'),
-  ('ORG-MEDIGO-HQ', 'MediGo Hessen Zentrale & Leitstand', 'CLINIC', 'CTR-MEDIGO-INTERNAL', 'Kaiser-Friedrich-Ring 98', '65185', 'Wiesbaden', 'HE', '+49 611 9882 100', 'dispatch@medigo-hessen.de')
-ON CONFLICT (id) DO NOTHING;
+-- No healthcare organizations, contacts, contracts or test users are inserted by this schema.
+-- Register only facilities that have actually agreed to a pilot and whose details are verified.
 
--- Backfill existing sample users with organization_id where matching
-UPDATE public.users 
-SET organization_id = 'ORG-UKF-01' 
-WHERE email = 'probeneingang@kgu.de' AND organization_id IS NULL;
+-- ====================================================================
+-- Durable shipment persistence
+-- Each operational order mutation and its audit row are committed in the
+-- same PostgreSQL transaction. The function is callable only by service_role.
+-- ====================================================================
 
-UPDATE public.users 
-SET organization_id = 'ORG-SYNLAB-01' 
-WHERE email = 'empfang@synlab-hessen.de' AND organization_id IS NULL;
+DROP FUNCTION IF EXISTS public.medigo_persist_order_with_audit(TEXT, JSONB, JSONB);
 
-UPDATE public.users 
-SET organization_id = 'ORG-MEDIGO-HQ' 
-WHERE (email = 'dispatch@medigo-hessen.de' OR email = 'nsansvester89@gmail.com') AND organization_id IS NULL;
+CREATE OR REPLACE FUNCTION public.medigo_persist_order_with_audit(
+  p_operation TEXT,
+  p_order JSONB,
+  p_audit JSONB DEFAULT NULL,
+  p_expected_updated_at TIMESTAMPTZ DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_order_id TEXT;
+  v_saved_payload JSONB;
+BEGIN
+  IF p_audit IS NULL THEN
+    RAISE EXCEPTION 'audit event is required for shipment persistence';
+  END IF;
+
+  v_order_id := NULLIF(p_order ->> 'id', '');
+  IF v_order_id IS NULL THEN
+    RAISE EXCEPTION 'shipment id is required';
+  END IF;
+
+  IF p_operation = 'create' THEN
+    INSERT INTO public.orders (
+      id,
+      tracking_number,
+      status,
+      transport_type,
+      pickup_clinic_name,
+      pickup_address,
+      delivery_lab_name,
+      delivery_address,
+      specimen_box_count,
+      sample_category,
+      driver_id,
+      driver_name,
+      data_payload,
+      created_at,
+      updated_at
+    )
+    VALUES (
+      v_order_id,
+      p_order ->> 'trackingNumber',
+      p_order ->> 'status',
+      p_order ->> 'transportType',
+      p_order ->> 'pickupClinicName',
+      p_order ->> 'pickupAddress',
+      p_order ->> 'deliveryLabName',
+      p_order ->> 'deliveryAddress',
+      COALESCE(NULLIF(p_order ->> 'specimenBoxCount', '')::INT, 1),
+      p_order ->> 'sampleCategory',
+      NULLIF(p_order ->> 'driverId', ''),
+      NULLIF(p_order ->> 'driverName', ''),
+      p_order,
+      COALESCE(NULLIF(p_order ->> 'createdAt', '')::TIMESTAMPTZ, NOW()),
+      COALESCE(NULLIF(p_order ->> 'updatedAt', '')::TIMESTAMPTZ, NOW())
+    )
+    RETURNING data_payload INTO v_saved_payload;
+
+  ELSIF p_operation = 'update' THEN
+    IF p_expected_updated_at IS NULL THEN
+      RAISE EXCEPTION 'expected shipment version is required for updates';
+    END IF;
+
+    UPDATE public.orders
+    SET
+      tracking_number = p_order ->> 'trackingNumber',
+      status = p_order ->> 'status',
+      transport_type = p_order ->> 'transportType',
+      pickup_clinic_name = p_order ->> 'pickupClinicName',
+      pickup_address = p_order ->> 'pickupAddress',
+      delivery_lab_name = p_order ->> 'deliveryLabName',
+      delivery_address = p_order ->> 'deliveryAddress',
+      specimen_box_count = COALESCE(NULLIF(p_order ->> 'specimenBoxCount', '')::INT, 1),
+      sample_category = p_order ->> 'sampleCategory',
+      driver_id = NULLIF(p_order ->> 'driverId', ''),
+      driver_name = NULLIF(p_order ->> 'driverName', ''),
+      data_payload = p_order,
+      updated_at = COALESCE(NULLIF(p_order ->> 'updatedAt', '')::TIMESTAMPTZ, NOW())
+    WHERE id = v_order_id AND updated_at = p_expected_updated_at
+    RETURNING data_payload INTO v_saved_payload;
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'shipment not found';
+    END IF;
+  ELSE
+    RAISE EXCEPTION 'unsupported shipment persistence operation';
+  END IF;
+
+  IF p_audit IS NOT NULL THEN
+    INSERT INTO public.audit_logs (
+      id,
+      order_id,
+      action,
+      performed_by_id,
+      performed_by_name,
+      performed_by_role,
+      details,
+      conflict_resolution,
+      timestamp
+    )
+    VALUES (
+      COALESCE(NULLIF(p_audit ->> 'id', ''), gen_random_uuid()::TEXT),
+      v_order_id,
+      COALESCE(p_audit ->> 'actionDescription', 'SHIPMENT_UPDATED'),
+      NULLIF(p_audit ->> 'userId', ''),
+      NULLIF(p_audit ->> 'userName', ''),
+      NULLIF(p_audit ->> 'userRole', ''),
+      p_audit,
+      COALESCE(p_audit ->> 'conflictResolution', 'NONE'),
+      COALESCE(NULLIF(p_audit ->> 'createdAt', '')::TIMESTAMPTZ, NOW())
+    );
+  END IF;
+
+  RETURN v_saved_payload;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.medigo_persist_order_with_audit(TEXT, JSONB, JSONB, TIMESTAMPTZ) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.medigo_persist_order_with_audit(TEXT, JSONB, JSONB, TIMESTAMPTZ) FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.medigo_persist_order_with_audit(TEXT, JSONB, JSONB, TIMESTAMPTZ) TO service_role;
+
+
+-- Read-only readiness RPC used by the server to confirm this migration set is installed.
+CREATE OR REPLACE FUNCTION public.medigo_database_health()
+RETURNS BOOLEAN
+LANGUAGE SQL
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$ SELECT TRUE $$;
+
+REVOKE ALL ON FUNCTION public.medigo_database_health() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.medigo_database_health() FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.medigo_database_health() TO service_role;
