@@ -138,6 +138,16 @@ export function getUnfilledCompanyPlaceholders(): string[] {
     .filter(([, value]) => !value || !value.trim() || /\[.*\]/.test(value))
     .map(([field]) => field);
 
+  if (companyConfig.contact.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(companyConfig.contact.email.trim())) {
+    missing.push('contact.email: invalid format');
+  }
+  if (Boolean(companyConfig.register.court.trim()) !== Boolean(companyConfig.register.number.trim())) {
+    missing.push('register_details: incomplete pair');
+  }
+  if (Boolean(companyConfig.supervisoryAuthority.name.trim()) !== Boolean(companyConfig.supervisoryAuthority.address.trim())) {
+    missing.push('supervisory_authority: incomplete name/address');
+  }
+
   if (companyConfig.preLaunch) missing.push('business_status: pre-launch only');
   if (
     companyConfig.dataProcessors.hosting.location.startsWith('Not verified')
