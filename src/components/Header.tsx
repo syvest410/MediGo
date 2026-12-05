@@ -38,7 +38,6 @@ interface HeaderProps {
   setViewMode: (mode: 'DRIVER_MOBILE' | 'DISPATCH_DASHBOARD' | 'CLIENT_PORTAL' | 'LEGAL_COMPLIANCE' | 'PRISMA_SCHEMA' | 'SECURITY_AUDIT' | 'PATIENT_TRACKING') => void;
   activeBreachesCount: number;
   onOpenTempGuide?: () => void;
-  onOpenMobileInstall?: () => void;
   onOpenLoginPortal?: () => void;
   onOpenUserManagement?: () => void;
   dbStatus?: {
@@ -61,7 +60,6 @@ export const Header: React.FC<HeaderProps> = ({
   setViewMode,
   activeBreachesCount,
   onOpenTempGuide,
-  onOpenMobileInstall,
   onOpenLoginPortal,
   onOpenUserManagement,
   dbStatus,
@@ -72,6 +70,10 @@ export const Header: React.FC<HeaderProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { language, toggleLanguage, t } = useLanguage();
   const isDe = language === 'de';
+
+  const databaseAvailable = dbStatus?.provider === 'supabase' && dbStatus.tablesCreated === true;
+  const dataReviewPending = databaseAvailable && dbStatus?.existingDataReviewed === false;
+  const databaseReady = databaseAvailable && !dataReviewPending;
 
   return (
     <header className={`border-b sticky top-0 z-40 transition-colors duration-300 select-none ${
@@ -176,38 +178,28 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
             
-            {/* Download Mobile App */}
-            {onOpenMobileInstall && (
-              <button
-                onClick={onOpenMobileInstall}
-                className="bg-emerald-950 hover:bg-emerald-900 text-emerald-300 border border-emerald-700 px-2.5 py-1.5 rounded-lg flex items-center space-x-1 text-xs font-semibold transition-all shadow-sm min-h-[36px]"
-                title={isDe ? 'Mobile App für Android & iOS installieren' : 'Install Mobile App on Android or iOS'}
-              >
-                <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
-                <span>{isDe ? 'App laden' : 'Get App'}</span>
-              </button>
-            )}
-
             {/* Database Status Indicator (ADMIN / DISPATCHER Only) */}
             {dbStatus && (currentUser?.role === 'ADMIN' || currentUser?.role === 'DISPATCHER') && (
               <button
                 onClick={onOpenUserManagement}
                 className={`hidden xl:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg border text-xs min-h-[36px] font-mono transition-all ${
-                  dbStatus.provider === 'supabase' && dbStatus.tablesCreated && dbStatus.existingDataReviewed !== false
+                  databaseReady
                     ? 'bg-emerald-950/80 hover:bg-emerald-900/80 border-emerald-700 text-emerald-300'
-                    : 'bg-rose-950/80 hover:bg-rose-900/80 border-rose-700 text-rose-300'
+                    : dataReviewPending
+                      ? 'bg-amber-950/80 hover:bg-amber-900/80 border-amber-700 text-amber-300'
+                      : 'bg-rose-950/80 hover:bg-rose-900/80 border-rose-700 text-rose-300'
                 }`}
                 title={
-                  dbStatus.provider === 'supabase' && dbStatus.tablesCreated && dbStatus.existingDataReviewed !== false
-                    ? (dbStatus.existingDataReviewed === false ? (isDe ? 'Datenprüfung erforderlich: Benutzer, Einrichtungen und Aufträge sind gesperrt.' : 'Data review required: users, facilities and shipments are hidden.') : (isDe ? 'Serverdatenbank und erforderliche Tabellen verfügbar.' : 'Durable database and required tables are available.'))
-                    : (isDe ? 'Keine dauerhafte Serverdatenbank verfügbar. Auftragsfunktionen sind gesperrt.' : 'Durable server database unavailable. Shipment operations are blocked.')
+                  databaseReady
+                    ? (isDe ? 'Dauerhafte Datenbank und Datenprüfung verfügbar.' : 'Durable database and existing-data review are available.')
+                    : dataReviewPending
+                      ? (isDe ? 'Datenprüfung erforderlich: Benutzer, Einrichtungen und Aufträge sind gesperrt.' : 'Existing-data review required: users, facilities and shipments are hidden.')
+                      : (isDe ? 'Keine dauerhafte Serverdatenbank verfügbar.' : 'Durable server database unavailable.')
                 }
               >
-                <Database className={`w-3.5 h-3.5 ${
-                  dbStatus.provider === 'supabase' && dbStatus.tablesCreated && dbStatus.existingDataReviewed !== false ? 'text-emerald-400' : 'text-rose-400'
-                }`} />
+                <Database className={`w-3.5 h-3.5 ${databaseReady ? 'text-emerald-400' : dataReviewPending ? 'text-amber-400' : 'text-rose-400'}`} />
                 <span className="text-[11px] font-bold">
-                  {dbStatus.provider === 'supabase' && dbStatus.tablesCreated && dbStatus.existingDataReviewed !== false ? 'PostgreSQL DB' : (dbStatus.provider === 'supabase' && dbStatus.tablesCreated ? (isDe ? 'Daten prüfen' : 'Review data') : 'DB unavailable')}
+                  {databaseReady ? 'PostgreSQL DB' : dataReviewPending ? (isDe ? 'Daten prüfen' : 'Review data') : 'DB unavailable'}
                 </span>
               </button>
             )}
@@ -232,7 +224,7 @@ export const Header: React.FC<HeaderProps> = ({
                 title={isDe ? 'Sitzungsinformationen' : 'Session information'}
               >
                 <Key className="w-3.5 h-3.5 text-amber-400" />
-                <span>{isDe ? 'Rolle wechseln' : 'Switch Role (CEO)'}</span>
+                <span>{isDe ? 'Sitzung' : 'Session'}</span>
               </button>
             )}
 
