@@ -816,7 +816,7 @@ Login URL: ${window.location.origin}`;
                       }`}
                     >
                       <Building2 className="w-4 h-4 mb-1 text-emerald-400" />
-                      <span className="font-bold">Hospital Clinic</span>
+                      <span className="font-bold">{isDe ? "Klinik / Krankenhaus" : "Clinic / hospital"}</span>
                       <span className="text-[10px] opacity-75">Requires Contract #</span>
                     </button>
 
@@ -830,7 +830,7 @@ Login URL: ${window.location.origin}`;
                       }`}
                     >
                       <FlaskConical className="w-4 h-4 mb-1 text-purple-400" />
-                      <span className="font-bold">Diagnostic Lab</span>
+                      <span className="font-bold">{isDe ? "Labor" : "Laboratory"}</span>
                       <span className="text-[10px] opacity-75">Requires Contract #</span>
                     </button>
 
@@ -844,7 +844,7 @@ Login URL: ${window.location.origin}`;
                       }`}
                     >
                       <Truck className="w-4 h-4 mb-1 text-cyan-400" />
-                      <span className="font-bold">Medical Courier</span>
+                      <span className="font-bold">{isDe ? "Kurier" : "Courier"}</span>
                       <span className="text-[10px] opacity-75">Driver Profile</span>
                     </button>
 
@@ -858,7 +858,7 @@ Login URL: ${window.location.origin}`;
                       }`}
                     >
                       <ShieldCheck className="w-4 h-4 mb-1 text-blue-400" />
-                      <span className="font-bold">Dispatcher</span>
+                      <span className="font-bold">{isDe ? "Disposition" : "Dispatcher"}</span>
                       <span className="text-[10px] opacity-75">Dispatch Staff</span>
                     </button>
                   </div>
@@ -872,7 +872,7 @@ Login URL: ${window.location.origin}`;
                       type="text"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      placeholder="e.g. Dr. Thomas Weber or Schwester Petra"
+                      placeholder={isDe ? "Tatsächlicher Name des Mitarbeiters" : "Actual staff member name"}
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-500"
                       required
                     />
@@ -884,7 +884,7 @@ Login URL: ${window.location.origin}`;
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="e.g. virchow.infekt@charite.de"
+                      placeholder={isDe ? "Geschäftliche E-Mail-Adresse" : "Business email address"}
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-cyan-500"
                       required
                     />
@@ -896,21 +896,31 @@ Login URL: ${window.location.origin}`;
                       type="text"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Minimum 8 characters (letters, numbers, symbols)"
+                      placeholder={isDe ? "Mindestens 12 Zeichen" : "At least 12 characters"}
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-cyan-500"
                       required
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <label className="font-semibold text-slate-300">Hospital / Company / Lab Organization</label>
-                    <input
-                      type="text"
-                      value={organization}
-                      onChange={(e) => setOrganization(e.target.value)}
-                      placeholder="e.g. Musterklinikum Frankfurt or Musterlabor"
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-500"
-                    />
+                    <label className="font-semibold text-slate-300">{isDe ? 'Zugeordnete Einrichtung' : 'Linked facility'}</label>
+                    {(role === 'CLIENT_CLINIC' || role === 'LAB_STAFF') ? (
+                      <input
+                        type="text"
+                        value={organization}
+                        readOnly
+                        placeholder={isDe ? 'Über die verifizierte Einrichtung auswählen' : 'Select from verified facilities below'}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-400"
+                      />
+                    ) : (
+                      <input
+                        type="text"
+                        value={organization}
+                        onChange={(e) => setOrganization(e.target.value)}
+                        placeholder={isDe ? 'Nur tatsächliche Organisation angeben' : 'Enter an actual organization only'}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-500"
+                      />
+                    )}
                   </div>
                 </div>
 
@@ -922,31 +932,39 @@ Login URL: ${window.location.origin}`;
                       <span>Authorized Transport Contract & Facility Specifications</span>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label className="font-semibold text-emerald-200">Contract Number (Mandatory) *</label>
-                        <input
-                          type="text"
-                          value={contractNumber}
-                          onChange={(e) => setContractNumber(e.target.value.toUpperCase())}
-                          placeholder="e.g. CTR-2026-UKF-HE-01"
-                          className="w-full bg-slate-950 border border-emerald-700/80 rounded-xl px-3 py-2 text-white font-mono font-bold text-cyan-300 focus:outline-none focus:border-emerald-500"
+                    <div className="space-y-3">
+                      <label className="block space-y-1">
+                        <span className="font-semibold text-emerald-200">{isDe ? 'Aktive registrierte Einrichtung mit Vereinbarung' : 'Active registered facility with agreement'} *</span>
+                        <select
+                          value={selectedOrganizationId}
+                          onChange={event => selectFacility(event.target.value)}
                           required
-                        />
-                        <span className="text-[10px] text-emerald-400/80 block">
-                          Identifies billing tariffs and transport agreements.
-                        </span>
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="font-semibold text-slate-300">Facility Address</label>
-                        <input
-                          type="text"
-                          value={facilityAddress}
-                          onChange={(e) => setFacilityAddress(e.target.value)}
-                          placeholder="e.g. Theodor-Stern-Kai 7, 60590 Frankfurt"
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-500"
-                        />
+                          className="w-full bg-slate-950 border border-emerald-700/80 rounded-xl px-3 py-2 text-white"
+                        >
+                          <option value="">{isDe ? 'Einrichtung auswählen …' : 'Select a facility …'}</option>
+                          {eligibleFacilities.map(facility => (
+                            <option key={facility.id} value={facility.id}>
+                              {facility.name} · {facility.contractNumber}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {eligibleFacilities.length === 0 && (
+                        <p className="rounded-lg border border-amber-700/60 bg-amber-950/25 p-3 text-[11px] leading-5 text-amber-100/85">
+                          {isDe
+                            ? 'Keine aktive Einrichtung mit echter Vertragsreferenz vorhanden. Zuerst eine tatsächliche Einrichtung im Reiter „Kliniken & Verträge“ registrieren und erst nach Vereinbarung eine echte Referenz hinterlegen.'
+                            : 'No active facility with a real agreement reference is available. Register the actual facility in the Facilities tab first and add an agreement reference only after it has genuinely been agreed.'}
+                        </p>
+                      )}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <span className="block text-[11px] font-semibold text-slate-400">{isDe ? 'Vereinbarungsreferenz (aus Einrichtungsdatensatz)' : 'Agreement reference (from facility record)'}</span>
+                          <div className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-slate-300">{contractNumber || '—'}</div>
+                        </div>
+                        <div className="space-y-1">
+                          <span className="block text-[11px] font-semibold text-slate-400">{isDe ? 'Einrichtungsanschrift (aus Datensatz)' : 'Facility address (from record)'}</span>
+                          <div className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-slate-300 min-h-[38px]">{facilityAddress || '—'}</div>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -967,7 +985,7 @@ Login URL: ${window.location.origin}`;
                           type="text"
                           value={vehicleRegNumber}
                           onChange={(e) => setVehicleRegNumber(e.target.value.toUpperCase())}
-                          placeholder="e.g. F-MG 7741 (Thermo Van)"
+                          placeholder={isDe ? "Nur tatsächliches Kennzeichen" : "Actual vehicle registration only"}
                           className="w-full bg-slate-950 border border-cyan-700 rounded-xl px-3 py-2 text-white font-mono text-cyan-300 focus:outline-none focus:border-cyan-500"
                         />
                       </div>
@@ -978,7 +996,7 @@ Login URL: ${window.location.origin}`;
                           type="text"
                           value={phone}
                           onChange={(e) => setPhone(e.target.value)}
-                          placeholder="+49 171 0000000"
+                          placeholder="+49 …"
                           className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-cyan-500"
                         />
                       </div>
@@ -1010,7 +1028,7 @@ Login URL: ${window.location.origin}`;
                     <div>
                       <h4 className="font-bold text-sm text-white">Supabase PostgreSQL Connection</h4>
                       <p className="text-[11px] text-slate-400">
-                        High-availability PostgreSQL database for UN 3373 medical logistics
+                        {isDe ? "Technischer Datenbankstatus – kein Nachweis einer Transportfreigabe." : "Technical database status — not evidence of transport authorisation."}
                       </p>
                     </div>
                   </div>
@@ -1070,7 +1088,7 @@ Login URL: ${window.location.origin}`;
                         Supabase PostgreSQL Tables Verified & Synchronized
                       </p>
                       <p className="text-[11px] text-emerald-200/90">
-                        All UN 3373 medical courier personnel, facilities, orders, and telemetry logs are persisting directly to your Supabase PostgreSQL instance.
+                        {isDe ? 'Die erforderlichen Datenbanktabellen sind erreichbar. Bestehende Datensätze bleiben bis zur gesonderten Betreiberprüfung gesperrt.' : 'Required database tables are reachable. Existing records remain hidden until the owner completes the separate data review.'}
                       </p>
                     </div>
                   </div>
@@ -1103,7 +1121,7 @@ Login URL: ${window.location.origin}`;
                       <span>PostgreSQL Migration Script (supabase-schema.sql)</span>
                     </h5>
                     <p className="text-[11px] text-slate-400">
-                      Creates <code>users</code>, <code>orders</code>, and <code>audit_logs</code> tables with seed records.
+                      Creates the required tables without inserting demo facilities or customer records.
                     </p>
                   </div>
 
