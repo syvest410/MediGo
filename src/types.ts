@@ -202,10 +202,10 @@ export interface ChainOfCustody {
   timestamp: string;
   clientRecordedAt?: string;
   serverIngestedAt?: string;
-  gpsLatitude: number;
-  gpsLongitude: number;
-  gpsAccuracyMeters: number;
-  deviceId: string;
+  gpsLatitude?: number;
+  gpsLongitude?: number;
+  gpsAccuracyMeters?: number;
+  deviceId?: string;
 }
 
 export interface TemperatureTelemetry {
@@ -233,8 +233,8 @@ export interface AuditLog {
   userName: string;
   userRole: Role;
   deviceId: string;
-  gpsLatitude: number;
-  gpsLongitude: number;
+  gpsLatitude?: number;
+  gpsLongitude?: number;
   offlineSynced: boolean;
   syncedAt?: string;
   createdAt: string;
