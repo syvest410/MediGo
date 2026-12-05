@@ -44,7 +44,6 @@ export const HomePageLanding: React.FC<HomePageLandingProps> = ({
       // The server-issued identity and role are authoritative; never substitute a sample/demo user.
       const user = result.user;
       if (!['ADMIN', 'DISPATCHER', 'DRIVER', 'CLIENT_CLINIC', 'LAB_STAFF', 'ORG_STAFF'].includes(user.role)) {
-        await login(emailInput.trim(), ''); // trigger no account fallback; error below is displayed
         setLoginError(isDe ? 'Diese Rolle wird in der aktuellen Pilotansicht noch nicht unterstützt.' : 'This role is not yet supported in the current pilot view.');
         return;
       }
