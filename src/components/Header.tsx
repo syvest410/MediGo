@@ -226,29 +226,21 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 onClick={onOpenUserManagement}
                 className={`hidden xl:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg border text-xs min-h-[36px] font-mono transition-all ${
-                  dbStatus.tablesCreated
+                  dbStatus.provider === 'supabase' && dbStatus.tablesCreated
                     ? 'bg-emerald-950/80 hover:bg-emerald-900/80 border-emerald-700 text-emerald-300'
-                    : dbStatus.supabaseConfigured
-                    ? 'bg-amber-950/80 hover:bg-amber-900/80 border-amber-700 text-amber-300 animate-pulse'
-                    : 'bg-slate-800/80 hover:bg-slate-750 border-slate-700 text-slate-300'
+                    : 'bg-rose-950/80 hover:bg-rose-900/80 border-rose-700 text-rose-300'
                 }`}
                 title={
-                  dbStatus.tablesCreated
-                    ? (isDe ? 'PostgreSQL verbunden & Tabellen aktiv.' : 'PostgreSQL connected & tables active.')
-                    : dbStatus.supabaseConfigured
-                    ? (isDe ? 'PostgreSQL verbunden, Tabellen fehlen.' : 'Supabase connected, tables pending.')
-                    : (isDe ? 'Lokale Speicherung aktiv.' : 'Local server storage active.')
+                  dbStatus.provider === 'supabase' && dbStatus.tablesCreated
+                    ? (isDe ? 'Serverdatenbank und erforderliche Tabellen verfügbar.' : 'Durable database and required tables are available.')
+                    : (isDe ? 'Keine dauerhafte Serverdatenbank verfügbar. Auftragsfunktionen sind gesperrt.' : 'Durable server database unavailable. Shipment operations are blocked.')
                 }
               >
                 <Database className={`w-3.5 h-3.5 ${
-                  dbStatus.tablesCreated ? 'text-emerald-400' : dbStatus.supabaseConfigured ? 'text-amber-400' : 'text-cyan-400'
+                  dbStatus.provider === 'supabase' && dbStatus.tablesCreated ? 'text-emerald-400' : 'text-rose-400'
                 }`} />
                 <span className="text-[11px] font-bold">
-                  {dbStatus.tablesCreated
-                    ? 'PostgreSQL DB'
-                    : dbStatus.supabaseConfigured
-                    ? 'DB (Run SQL)'
-                    : 'Server DB'}
+                  {dbStatus.provider === 'supabase' && dbStatus.tablesCreated ? 'PostgreSQL DB' : 'DB unavailable'}
                 </span>
               </button>
             )}
