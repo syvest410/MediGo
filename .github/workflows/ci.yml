@@ -1,0 +1,49 @@
+name: MediGo verification
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches:
+      - main
+      - mvp/wiesbaden-solo-founder-prelaunch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: medigo-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck, tests and production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NODE_ENV: test
+      CI: "true"
+      JWT_SECRET: "K9#vL2$pQ8*mZ5!wX7&jB4@tY1^sC6~hD3"
+      APP_URL: "http://localhost:3000"
+      ALLOWED_ORIGINS: "http://localhost:3000,http://localhost:5173"
+      DATABASE_URL: "postgresql://test:test@localhost:5432/medigo_test"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+
+      - name: TypeScript typecheck
+        run: bun run lint
+
+      - name: Unit and security tests
+        run: bun run test -- --reporter=dot
+
+      - name: Production build
+        run: bun run build
