@@ -88,10 +88,69 @@ export const DatenschutzView: React.FC<DatenschutzViewProps> = ({ onBack, isNigh
             Rechtsgrundlagen, Datenminimierung, Schutzmaßnahmen und gegebenenfalls Auftragsverarbeitung gesondert
             geprüft werden.
           </p>
+
+          <p className={body}>
+            Bei tatsächlich aktivierten Formularen muss vor dem Absenden klar sein, welche Angaben freiwillig
+            oder für eine gewünschte vorvertragliche Bearbeitung erforderlich sind und welche Folgen es hat,
+            wenn Pflichtangaben fehlen. Diese Angaben müssen am jeweiligen Formular und nicht nur in dieser
+            allgemeinen Entwurfsseite stehen.
+          </p>
+          <p className={body}>
+            Eine abschließende Aussage zu automatisierten Einzelentscheidungen oder Profiling nach Art. 22 DSGVO
+            ist für die spätere Produktivversion noch nicht erstellt. Vor Freigabe ist zu prüfen, ob eine solche
+            Verarbeitung tatsächlich stattfindet und welche Informationen dazu erforderlich sind.
+          </p>
         </section>
 
         <section className={`rounded-2xl border p-5 space-y-3 ${panel}`}>
-          <h2 className={`font-bold flex items-center gap-2 ${heading}`}><Server className="h-4 w-4 text-emerald-500"/>3. Empfänger und technische Dienstleister</h2>
+          <h2 className={`font-bold ${heading}`}>3. Daten aus anderen Quellen (Art. 14 DSGVO)</h2>
+          <p className={body}>
+            Falls MediGo später personenbezogene Kontaktdaten nicht direkt von der betroffenen Person erhält –
+            zum Beispiel aus einer Einrichtungswebsite, einem öffentlich zugänglichen Branchenverzeichnis oder
+            einer sonstigen öffentlich zugänglichen Quelle –, müssen die Informationspflichten nach Art. 14 DSGVO
+            gesondert erfüllt werden. Öffentlich abrufbar bedeutet nicht automatisch frei für jede weitere Nutzung.
+          </p>
+          <p className={body}>
+            Für einen solchen Vorgang wären insbesondere die konkrete Quelle und das Erhebungsdatum, Datenkategorien,
+            Zweck, Rechtsgrundlage, Empfänger, Speicherfrist bzw. deren Kriterien, Betroffenenrechte und gegebenenfalls
+            Drittlandübermittlungen zu dokumentieren. Die Information muss grundsätzlich spätestens innerhalb eines
+            Monats, bei der ersten Kommunikation oder bei der ersten Offenlegung – je nachdem, was zuerst einschlägig
+            ist – erfolgen. Gesetzliche Ausnahmen sind im Einzelfall zu prüfen.
+          </p>
+          <p className={body}>
+            Für eine spätere Interessentenverwaltung ist ein Quellenvermerk pro Kontakt vorgesehen. Diese Funktion
+            ist keine Freigabe zum massenhaften Sammeln personenbezogener Kontaktdaten.
+          </p>
+          <a className="inline-block text-emerald-500 hover:underline text-sm" href="https://eur-lex.europa.eu/eli/reg/2016/679/oj?locale=de" target="_blank" rel="noopener noreferrer">
+            DSGVO – amtlicher Verordnungstext
+          </a>
+        </section>
+
+        <section className={`rounded-2xl border p-5 space-y-3 ${panel}`}>
+          <h2 className={`font-bold ${heading}`}>4. Geschäftliche Kontaktaufnahme und Direktwerbung</h2>
+          <p className={body}>
+            Eine mögliche Verarbeitung geschäftlicher Kontaktdaten zur Anbahnung von B2B-Kontakten ist getrennt
+            von der Zulässigkeit des jeweiligen Werbekanals zu prüfen. Ein berechtigtes Interesse nach Art. 6
+            Abs. 1 lit. f DSGVO ersetzt keine erforderliche Einwilligung nach Wettbewerbsrecht.
+          </p>
+          <p className={body}>
+            Insbesondere verlangt § 7 Abs. 2 Nr. 2 UWG für Werbe-E-Mails grundsätzlich eine vorherige ausdrückliche
+            Einwilligung; dies gilt auch im B2B-Bereich. Die Bestandskundenausnahme des § 7 Abs. 3 UWG ist eng
+            begrenzt. Werbeanrufe gegenüber sonstigen Marktteilnehmern setzen zumindest eine mutmaßliche
+            Einwilligung voraus, die anhand konkreter Umstände des Einzelfalls begründet werden muss.
+          </p>
+          <p className={body}>
+            Bei Direktwerbung besteht nach Art. 21 Abs. 2 und 3 DSGVO jederzeit ein Widerspruchsrecht. Nach einem
+            Widerspruch dürfen personenbezogene Daten nicht mehr für diese Direktwerbung verarbeitet werden.
+            Widersprüche und Sperrvermerke müssen dauerhaft berücksichtigt werden.
+          </p>
+          <a className="inline-block text-emerald-500 hover:underline text-sm" href="https://www.gesetze-im-internet.de/uwg_2004/__7.html" target="_blank" rel="noopener noreferrer">
+            § 7 UWG – unzumutbare Belästigungen (amtlicher Gesetzestext)
+          </a>
+        </section>
+
+        <section className={`rounded-2xl border p-5 space-y-3 ${panel}`}>
+          <h2 className={`font-bold flex items-center gap-2 ${heading}`}><Server className="h-4 w-4 text-emerald-500"/>5. Empfänger und technische Dienstleister</h2>
           <p className={body}>
             Der Quellcode integriert Vercel für die Bereitstellung und Supabase PostgreSQL als Datenbank.
             Das tatsächliche Produktionsprojekt, seine Region, Protokollierung, Backups, Unterauftragsverarbeiter,
@@ -117,7 +176,7 @@ export const DatenschutzView: React.FC<DatenschutzViewProps> = ({ onBack, isNigh
         </section>
 
         <section className={`rounded-2xl border p-5 space-y-3 ${panel}`}>
-          <h2 className={`font-bold flex items-center gap-2 ${heading}`}><Cookie className="h-4 w-4 text-emerald-500"/>4. Cookies und lokaler Speicher</h2>
+          <h2 className={`font-bold flex items-center gap-2 ${heading}`}><Cookie className="h-4 w-4 text-emerald-500"/>6. Cookies und lokaler Speicher</h2>
           <p className={body}>
             Der aktuelle Code enthält ein HTTP-only Refresh-Session-Cookie für angemeldete Tests sowie
             Browser-Speicher für Oberflächeneinstellungen und eine ältere Offline-Warteschlange. Die frühere
@@ -132,7 +191,7 @@ export const DatenschutzView: React.FC<DatenschutzViewProps> = ({ onBack, isNigh
         </section>
 
         <section className={`rounded-2xl border p-5 space-y-3 ${panel}`}>
-          <h2 className={`font-bold flex items-center gap-2 ${heading}`}><Database className="h-4 w-4 text-emerald-500"/>5. Speicherdauer</h2>
+          <h2 className={`font-bold flex items-center gap-2 ${heading}`}><Database className="h-4 w-4 text-emerald-500"/>7. Speicherdauer</h2>
           <p className={body}>
             Es wird keine pauschale Speicherfrist für sämtliche Daten festgelegt. Für jede Datenkategorie sind
             Zweck, Rechtsgrundlage, gesetzliche Aufbewahrungspflichten, Löschfristen, Sperrung und gegebenenfalls
@@ -141,11 +200,13 @@ export const DatenschutzView: React.FC<DatenschutzViewProps> = ({ onBack, isNigh
         </section>
 
         <section className={`rounded-2xl border p-5 space-y-3 ${panel}`}>
-          <h2 className={`font-bold flex items-center gap-2 ${heading}`}><Scale className="h-4 w-4 text-emerald-500"/>6. Rechte und Beschwerdemöglichkeit</h2>
+          <h2 className={`font-bold flex items-center gap-2 ${heading}`}><Scale className="h-4 w-4 text-emerald-500"/>8. Rechte und Beschwerdemöglichkeit</h2>
           <p className={body}>
             Betroffene Personen haben – unter den gesetzlichen Voraussetzungen – Rechte auf Auskunft,
-            Berichtigung, Löschung, Einschränkung, Datenübertragbarkeit und Widerspruch sowie das Recht,
-            sich bei einer Datenschutzaufsichtsbehörde zu beschweren (Art. 15–21 und Art. 77 DSGVO).
+            Berichtigung, Löschung, Einschränkung, Datenübertragbarkeit, Widerruf erteilter Einwilligungen und
+            Widerspruch sowie das Recht, sich bei einer Datenschutzaufsichtsbehörde zu beschweren
+            (Art. 15–21 und Art. 77 DSGVO). Bei einer Verarbeitung zum Zweck der Direktwerbung kann jederzeit
+            Widerspruch eingelegt werden; danach werden die Daten nicht mehr für diese Zwecke verarbeitet.
           </p>
           <p className={body}>
             Für Hessen ist der Hessische Beauftragte für Datenschutz und Informationsfreiheit (HBDI) zuständig.
@@ -158,10 +219,12 @@ export const DatenschutzView: React.FC<DatenschutzViewProps> = ({ onBack, isNigh
           <ul className="list-disc list-inside space-y-1 text-sm leading-6 text-amber-100/85">
             <li>Verantwortlicher, Kontakt und gegebenenfalls Datenschutzbeauftragter.</li>
             <li>Jedes Formular und jeder technische Datenfluss einschließlich Hosting-Logs, Datenbank, Backups und E-Mail.</li>
-            <li>Zwecke, Rechtsgrundlagen, Datenkategorien, Empfänger und Drittlandtransfers.</li>
+            <li>Für direkte Datenerhebung Art. 13 und für Daten aus anderen Quellen Art. 14 DSGVO einschließlich konkreter Quellen und Informationszeitpunkt.</li>
+            <li>Zwecke, Rechtsgrundlagen, Datenkategorien, Empfänger, Drittlandtransfers, Speicherfristen und Pflicht-/Freiwilligkeitsangaben.</li>
+            <li>Bei Interessentenansprache Werbekanal separat nach § 7 UWG prüfen; E-Mail-Werbung nicht allein auf eine DSGVO-Interessenabwägung stützen; Widersprüche und Sperrlisten umsetzen.</li>
             <li>AV-Verträge, technische und organisatorische Maßnahmen, Rollen und Berechtigungen.</li>
             <li>Speicher- und Löschkonzept, Betroffenenanfragen und gegebenenfalls Datenschutz-Folgenabschätzung.</li>
-            <li>Prüfung der Cookie-/Local-Storage-Nutzung nach § 25 TDDDG.</li>
+            <li>Prüfung der Cookie-/Local-Storage-Nutzung nach § 25 TDDDG, einschließlich des tatsächlich installierten Frontend- und Hosting-Verhaltens.</li>
           </ul>
         </section>
       </main>
