@@ -147,13 +147,8 @@ app.get('/api/health', (req, res) => {
 // Database & Backend Status (Anonymous callers receive safe minimal response; ADMIN receives detailed telemetry)
 app.get('/api/db/status', optionalAuth, async (req: AuthenticatedRequest, res) => {
   try {
-    if (req.user && (req.user.role === 'ADMIN' || req.user.role === 'DISPATCHER')) {
-      const status = await dbService.getDetailedStatus();
-      return res.json(status);
-    }
-
-    // Before the owner reviews older Supabase rows, expose only a safe readiness
-    // state so the login page can explain why application access is blocked.
+    // Even an older browser session must not reveal counts or row status until
+    // the owner has reviewed the existing production data in Supabase.
     if (IS_PRODUCTION_RUNTIME && process.env.MEDIGO_EXISTING_DATA_REVIEWED !== 'true') {
       const status = await verifySupabaseTables();
       const available = status.configured && status.connected && status.tablesExist;
@@ -165,13 +160,19 @@ app.get('/api/db/status', optionalAuth, async (req: AuthenticatedRequest, res) =
         existingDataReviewed: false,
         userCount: 0,
         orderCount: 0,
+        existingOrderRowsFound: 0,
+        existingOrganizationRowsFound: 0,
         message: available
           ? 'The database is connected. The owner must review existing accounts, facilities and shipments in Supabase before sign-in is enabled.'
           : 'The server database is unavailable. Application access is blocked.',
       });
     }
 
-    // Safe response for other unauthenticated or non-admin callers.
+    if (req.user && (req.user.role === 'ADMIN' || req.user.role === 'DISPATCHER')) {
+      const status = await dbService.getDetailedStatus();
+      return res.json(status);
+    }
+
     return res.json({ ok: true });
   } catch {
     return res.json({ ok: true });
