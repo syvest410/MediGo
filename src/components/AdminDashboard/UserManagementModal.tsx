@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAccessibleModal } from '../../lib/useAccessibleModal';
-import { User, Role, Organization } from '../../types';
+import { User, Role, Organization, OrganizationType } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { apiFetch, parseJsonSafe } from '../../lib/apiFetch';
@@ -60,6 +60,16 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
   const [facilityAddress, setFacilityAddress] = useState('');
   const [phone, setPhone] = useState('');
   const [vehicleRegNumber, setVehicleRegNumber] = useState('');
+  // New facility registration fields. Only actual, verified business contacts belong here.
+  const [facilityNameInput, setFacilityNameInput] = useState('');
+  const [facilityRecordType, setFacilityRecordType] = useState<OrganizationType>('LABORATORY');
+  const [facilityAgreementRef, setFacilityAgreementRef] = useState('');
+  const [facilityStreetInput, setFacilityStreetInput] = useState('');
+  const [facilityPostalInput, setFacilityPostalInput] = useState('');
+  const [facilityCityInput, setFacilityCityInput] = useState('');
+  const [facilityContactEmailInput, setFacilityContactEmailInput] = useState('');
+  const [facilityContactPhoneInput, setFacilityContactPhoneInput] = useState('');
+
 
   // Credentials copy card
   const [createdCredentials, setCreatedCredentials] = useState<{
@@ -138,6 +148,66 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
       setIsLoading(false);
     }
   };
+  const handleCreateFacility = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setErrorMsg('');
+    setSuccessMsg('');
+
+    if (
+      !facilityNameInput.trim() ||
+      !facilityStreetInput.trim() ||
+      !facilityPostalInput.trim() ||
+      !facilityCityInput.trim() ||
+      !facilityContactEmailInput.trim() ||
+      !facilityContactPhoneInput.trim()
+    ) {
+      setErrorMsg(isDe
+        ? 'Bitte alle tatsächlichen Einrichtungs-, Adress- und Geschäftskontaktdaten ausfüllen.'
+        : 'Enter the facility name, real address and business contact details.');
+      return;
+    }
+
+    try {
+      const response = await apiFetch('/api/organizations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: facilityNameInput.trim(),
+          type: facilityRecordType,
+          contractNumber: facilityAgreementRef.trim() || undefined,
+          addressStreet: facilityStreetInput.trim(),
+          postalCode: facilityPostalInput.trim(),
+          city: facilityCityInput.trim(),
+          state: 'HE',
+          contactEmail: facilityContactEmailInput.trim(),
+          contactPhone: facilityContactPhoneInput.trim(),
+        }),
+      });
+      const result = await parseJsonSafe<{ organization?: Organization; message?: string }>(response);
+      if (!response.ok || !result?.organization) {
+        setErrorMsg(result?.message || (isDe ? 'Einrichtung konnte nicht gespeichert werden.' : 'Facility could not be saved.'));
+        return;
+      }
+
+      setOrganizations(previous => {
+        const withoutDuplicate = previous.filter(item => item.id !== result.organization!.id);
+        return [...withoutDuplicate, result.organization!].sort((a, b) => a.name.localeCompare(b.name));
+      });
+      setSuccessMsg(isDe
+        ? 'Einrichtung gespeichert. Ein Benutzerkonto wird nur mit tatsächlicher Vertragsreferenz freigeschaltet.'
+        : 'Facility saved. A facility login can only be provisioned with a real agreement reference.');
+      setFacilityNameInput('');
+      setFacilityAgreementRef('');
+      setFacilityStreetInput('');
+      setFacilityPostalInput('');
+      setFacilityCityInput('');
+      setFacilityContactEmailInput('');
+      setFacilityContactPhoneInput('');
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : (isDe ? 'Netzwerkfehler.' : 'Network error.'));
+    }
+  };
+
 
   const [selectedOrganizationId, setSelectedOrganizationId] = useState('');
 
@@ -558,7 +628,61 @@ Login URL: ${window.location.origin}`;
                   </table>
                 </div>
               ) : (
-                <div className="border border-slate-800 rounded-xl overflow-hidden bg-slate-950">
+                <div className="space-y-4">
+                  <form onSubmit={handleCreateFacility} className="rounded-xl border border-slate-800 bg-slate-950 p-4 space-y-3">
+                    <div className="space-y-1">
+                      <h4 className="font-bold text-sm text-white">{isDe ? 'Tatsächliche medizinische Einrichtung registrieren' : 'Register an actual healthcare facility'}</h4>
+                      <p className="text-[11px] leading-5 text-slate-400">
+                        {isDe
+                          ? 'Nur echte Einrichtungen und verifizierte Geschäftskontakte eintragen. Keine Testnamen, erfundenen Vertragsnummern oder privaten Kontaktdaten verwenden.'
+                          : 'Enter only real facilities and verified business contacts. Do not use sample names, invented agreement references or private contact details.'}
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      <label className="space-y-1">
+                        <span className="block text-[11px] font-semibold text-slate-300">{isDe ? 'Einrichtungsname' : 'Facility name'}</span>
+                        <input required value={facilityNameInput} onChange={event => setFacilityNameInput(event.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-sm text-white" placeholder={isDe ? 'Tatsächlicher Name' : 'Actual legal name'}/>
+                      </label>
+                      <label className="space-y-1">
+                        <span className="block text-[11px] font-semibold text-slate-300">{isDe ? 'Einrichtungstyp' : 'Facility type'}</span>
+                        <select value={facilityRecordType} onChange={event => setFacilityRecordType(event.target.value as OrganizationType)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-sm text-white">
+                          <option value="LABORATORY">{isDe ? 'Labor' : 'Laboratory'}</option>
+                          <option value="CLINIC">{isDe ? 'Klinik' : 'Clinic'}</option>
+                          <option value="HOSPITAL">{isDe ? 'Krankenhaus' : 'Hospital'}</option>
+                          <option value="CARE_HOME">{isDe ? 'Pflegeeinrichtung' : 'Care home'}</option>
+                          <option value="PHARMACY">{isDe ? 'Apotheke' : 'Pharmacy'}</option>
+                        </select>
+                      </label>
+                      <label className="space-y-1">
+                        <span className="block text-[11px] font-semibold text-slate-300">{isDe ? 'Echte Vertragsreferenz (optional, nur falls vereinbart)' : 'Real agreement reference (optional, only if agreed)'}</span>
+                        <input value={facilityAgreementRef} onChange={event => setFacilityAgreementRef(event.target.value.toUpperCase())} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-sm text-white font-mono" placeholder={isDe ? 'Keine Nummer erfinden' : 'Do not invent a number'}/>
+                      </label>
+                      <label className="space-y-1 sm:col-span-2">
+                        <span className="block text-[11px] font-semibold text-slate-300">{isDe ? 'Straße und Hausnummer' : 'Street address'}</span>
+                        <input required value={facilityStreetInput} onChange={event => setFacilityStreetInput(event.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-sm text-white" placeholder={isDe ? 'Tatsächliche Anschrift' : 'Real street address'}/>
+                      </label>
+                      <label className="space-y-1">
+                        <span className="block text-[11px] font-semibold text-slate-300">{isDe ? 'Postleitzahl' : 'Postal code'}</span>
+                        <input required value={facilityPostalInput} onChange={event => setFacilityPostalInput(event.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-sm text-white"/>
+                      </label>
+                      <label className="space-y-1">
+                        <span className="block text-[11px] font-semibold text-slate-300">{isDe ? 'Stadt' : 'City'}</span>
+                        <input required value={facilityCityInput} onChange={event => setFacilityCityInput(event.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-sm text-white"/>
+                      </label>
+                      <label className="space-y-1">
+                        <span className="block text-[11px] font-semibold text-slate-300">{isDe ? 'Geschäftliche E-Mail' : 'Business contact email'}</span>
+                        <input required type="email" value={facilityContactEmailInput} onChange={event => setFacilityContactEmailInput(event.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-sm text-white"/>
+                      </label>
+                      <label className="space-y-1">
+                        <span className="block text-[11px] font-semibold text-slate-300">{isDe ? 'Geschäftliche Telefonnummer' : 'Business phone'}</span>
+                        <input required type="tel" value={facilityContactPhoneInput} onChange={event => setFacilityContactPhoneInput(event.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-sm text-white"/>
+                      </label>
+                    </div>
+                    <div className="flex justify-end">
+                      <button type="submit" className="rounded-lg bg-cyan-700 hover:bg-cyan-600 px-4 py-2 text-xs font-bold text-white">{isDe ? 'Einrichtung speichern' : 'Save facility'}</button>
+                    </div>
+                  </form>
+                  <div className="border border-slate-800 rounded-xl overflow-hidden bg-slate-950">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-slate-900 text-slate-400 font-semibold border-b border-slate-800">
                       <tr>
@@ -629,6 +753,7 @@ Login URL: ${window.location.origin}`;
                       )}
                     </tbody>
                   </table>
+                  </div>
                 </div>
               )}
             </div>
