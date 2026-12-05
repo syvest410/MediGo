@@ -72,6 +72,8 @@ npm install
 To initialize the database schema in Supabase Postgres:
 1. Review and apply `supabase-schema.sql` inside the Supabase SQL editor.
 2. **Existing-project caution:** the migration is non-destructive and preserves existing rows. It removes new automatic demo seeding, but does not delete organizations/users/orders inserted by an earlier version of this schema. Review any existing facilities, accounts, retention policies and shipment records in your Supabase project before using the system. Keep real records; explicitly identify and remove only verified test data through a separate reviewed cleanup plan.
+3. **Required existing-data review gate:** production login and reads of users, facilities and shipments stay blocked until the owner completes the review and sets `MEDIGO_EXISTING_DATA_REVIEWED=true` in the server/Vercel environment. Start with the Supabase Table Editor and review the `users`, `organizations` and `orders` tables. Separate the real operator account (if any) from earlier demo accounts, and distinguish real partner records from the previous named sample hospitals/laboratories. Review order rows and their payloads carefully; do not delete, export or share health data unnecessarily. Preserve genuine records. Remove only records that you have positively identified as test data, using a separate reviewed cleanup step. Review `retention_policies` independently; no generic retention period has been applied by this migration.
+4. Only after the review is complete, set `MEDIGO_EXISTING_DATA_REVIEWED=true` in the server runtime. Without that flag the server deliberately refuses authentication and hides existing operational rows. Do not set it merely to make the dashboard load.
 3. Run Prisma client generation if you use the Prisma tooling:
    ```bash
    npx prisma generate
@@ -79,7 +81,7 @@ To initialize the database schema in Supabase Postgres:
 
 ### 5. One-time First Administrator Setup
 
-The production database is intentionally not seeded with fictional users, clinics, laboratories or orders. After applying `supabase-schema.sql` and configuring `SUPABASE_URL` plus a server-only `SUPABASE_SERVICE_ROLE_KEY`, create the first administrator from a trusted local shell:
+The production database is intentionally not seeded with fictional users, clinics, laboratories or orders. After applying `supabase-schema.sql`, completing the existing-data review above, setting `MEDIGO_EXISTING_DATA_REVIEWED=true`, and configuring `SUPABASE_URL` plus a server-only `SUPABASE_SERVICE_ROLE_KEY`, create the first administrator from a trusted local shell:
 
 ```bash
 MEDIGO_BOOTSTRAP_ADMIN_EMAIL="your-real-admin@example.de" \
@@ -88,7 +90,7 @@ MEDIGO_BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -base64 36)" \
 npm run bootstrap:admin
 ```
 
-The script refuses to run when an administrator already exists. The initial account is flagged to change its password at first login. Do not put the service-role key or bootstrap password in frontend variables, source control, or client-side configuration. Remove the bootstrap environment values after the one-time run.
+The script refuses to run when an administrator already exists. If a genuine administrator exists, recover that account and rotate its credentials instead. If an older demo administrator row exists, remove it only after positively verifying that it is test data. The initial account is flagged to change its password at first login. Do not put the service-role key or bootstrap password in frontend variables, source control, or client-side configuration. Remove the bootstrap environment values after the one-time run.
 
 ### 6. Production shipment status
 
