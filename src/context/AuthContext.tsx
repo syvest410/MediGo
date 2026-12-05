@@ -6,7 +6,7 @@ import { authChannel } from '../lib/authChannel';
 export const IDLE_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes configurable idle timeout
 
 export interface DatabaseStatus {
-  provider: 'supabase' | 'local_persistent';
+  provider: 'supabase' | 'unavailable';
   supabaseConfigured: boolean;
   supabaseConnected?: boolean;
   tablesCreated?: boolean;
