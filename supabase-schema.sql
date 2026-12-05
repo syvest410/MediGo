@@ -322,3 +322,16 @@ $$;
 REVOKE ALL ON FUNCTION public.medigo_persist_order_with_audit(TEXT, JSONB, JSONB) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.medigo_persist_order_with_audit(TEXT, JSONB, JSONB) FROM anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.medigo_persist_order_with_audit(TEXT, JSONB, JSONB) TO service_role;
+
+
+-- Read-only readiness RPC used by the server to confirm this migration set is installed.
+CREATE OR REPLACE FUNCTION public.medigo_database_health()
+RETURNS BOOLEAN
+LANGUAGE SQL
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$ SELECT TRUE $$;
+
+REVOKE ALL ON FUNCTION public.medigo_database_health() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.medigo_database_health() FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.medigo_database_health() TO service_role;
