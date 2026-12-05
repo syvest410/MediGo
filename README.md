@@ -6,6 +6,10 @@ The initial product scope is a controlled business-to-business pilot. Patient-fa
 
 ---
 
+## Development data store
+
+The local file-backed store is disabled by default and starts empty. No demo users, hospital/lab records, sample shipments, signatures, GPS points or temperature readings are seeded. For a deliberately isolated non-production developer environment only, set `MEDIGO_USE_LOCAL_DEV_STORE=true` to load and persist the local development file at `data/medigo_store.json`. Inspect any existing file before enabling it; it may contain old prototype/sample records. Never enable this flag in production or use the local file store for real shipment/customer records.
+
 ## Company profile, legal pages and pricing status
 
 - `src/config/company.ts` is the single source for the real operator identity, business address and contact information. The actual operator name, legal form, registered office, contact details, tax status and any applicable registrations must be supplied from genuine business records. Wiesbaden is the planned pilot base, not an assumed registered address.
