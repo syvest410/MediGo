@@ -1249,20 +1249,28 @@ class DatabaseService {
     return this.getOrders();
   }
 
-  public async appendChainOfCustody(orderId: string, log: any): Promise<Order> {
+  public async appendChainOfCustody(
+    orderId: string,
+    log: any,
+    auditLog?: Partial<AuditLog> & { orderId: string; actionDescription: string },
+  ): Promise<Order> {
     const order = await this.getOrderById(orderId);
     if (!order) throw new Error(`Order ${orderId} not found`);
     if (!order.chainOfCustodyLogs) order.chainOfCustodyLogs = [];
     order.chainOfCustodyLogs.push(log);
-    return this.updateOrder(orderId, order);
+    return this.updateOrder(orderId, order, auditLog);
   }
 
-  public async appendTemperatureReading(orderId: string, telemetry: TemperatureTelemetry): Promise<Order> {
+  public async appendTemperatureReading(
+    orderId: string,
+    telemetry: TemperatureTelemetry,
+    auditLog?: Partial<AuditLog> & { orderId: string; actionDescription: string },
+  ): Promise<Order> {
     const order = await this.getOrderById(orderId);
     if (!order) throw new Error(`Order ${orderId} not found`);
     if (!order.telemetryLogs) order.telemetryLogs = [];
     order.telemetryLogs.push(telemetry);
-    return this.updateOrder(orderId, order);
+    return this.updateOrder(orderId, order, auditLog);
   }
 
   public async createAuditLog(log: Partial<AuditLog> & { orderId: string; actionDescription: string }): Promise<AuditLog> {
