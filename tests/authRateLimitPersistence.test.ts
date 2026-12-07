@@ -42,6 +42,43 @@ describe('production login rate-limit persistence', () => {
     expect(dbService.upsertLoginAttempt).toHaveBeenCalledTimes(1);
   });
 
+  it('uses atomic database increments for production login attempts', async () => {
+    const dbService = {
+      getLoginAttempt: vi.fn(),
+      upsertLoginAttempt: vi.fn(),
+      clearLoginAttempt: vi.fn(),
+      recordLoginFailure: vi.fn().mockImplementation(async (
+        key: string,
+        type: 'EMAIL' | 'IP',
+        identifier: string,
+        _maxAttempts: number,
+      ) => ({
+        id: `rl-${type}`,
+        key,
+        type,
+        identifier,
+        attempts: 1,
+        firstAttemptAt: new Date().toISOString(),
+        lockedUntil: null,
+        lockoutDurationMinutes: 0,
+        updatedAt: new Date().toISOString(),
+      })),
+    };
+    const auth = await loadProductionAuth(dbService);
+
+    const result = await auth.recordFailedLogin('person@example.test', '203.0.113.10');
+
+    expect(dbService.recordLoginFailure).toHaveBeenNthCalledWith(
+      1, 'email:person@example.test', 'EMAIL', 'person@example.test', 5,
+    );
+    expect(dbService.recordLoginFailure).toHaveBeenNthCalledWith(
+      2, 'ip:203.0.113.10', 'IP', '203.0.113.10', 20,
+    );
+    expect(dbService.getLoginAttempt).not.toHaveBeenCalled();
+    expect(dbService.upsertLoginAttempt).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ attemptsLeft: 4, locked: false });
+  });
+
   it('does not silently ignore failed rate-limit cleanup writes', async () => {
     const expiredRecord = {
       id: 'rl-expired',
