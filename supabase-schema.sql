@@ -346,3 +346,114 @@ AS $$ SELECT TRUE $$;
 REVOKE ALL ON FUNCTION public.medigo_database_health() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.medigo_database_health() FROM anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.medigo_database_health() TO service_role;
+
+
+-- Atomic login-failure counter: serializes concurrent attempts per email/IP key.
+-- This prevents parallel serverless requests from overwriting one another's increments.
+CREATE OR REPLACE FUNCTION public.medigo_record_login_failure(
+  p_key TEXT,
+  p_type TEXT,
+  p_identifier TEXT,
+  p_max_attempts INT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_record public.login_attempts%ROWTYPE;
+  v_now TIMESTAMPTZ := clock_timestamp();
+  v_reset_window BOOLEAN;
+  v_next_attempts INT;
+  v_lockout_minutes INT := 0;
+  v_locked_until TIMESTAMPTZ := NULL;
+BEGIN
+  IF NULLIF(BTRIM(p_key), '') IS NULL
+    OR NULLIF(BTRIM(p_identifier), '') IS NULL
+    OR p_type NOT IN ('EMAIL', 'IP')
+    OR p_max_attempts < 1 THEN
+    RAISE EXCEPTION 'invalid login failure counter input';
+  END IF;
+
+  INSERT INTO public.login_attempts (
+    id, key, type, identifier, attempts, first_attempt_at,
+    lockout_duration_minutes, updated_at
+  )
+  VALUES (
+    gen_random_uuid()::TEXT, p_key, p_type, p_identifier, 0,
+    v_now, 0, v_now
+  )
+  ON CONFLICT (key) DO NOTHING;
+
+  -- The row lock serializes increments for this email/IP, including the first insert race.
+  SELECT *
+  INTO v_record
+  FROM public.login_attempts
+  WHERE key = p_key
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'login failure counter could not be loaded';
+  END IF;
+
+  v_reset_window :=
+    v_record.first_attempt_at <= v_now - INTERVAL '15 minutes'
+    AND (v_record.locked_until IS NULL OR v_record.locked_until <= v_now);
+
+  v_next_attempts := CASE
+    WHEN v_reset_window THEN 1
+    ELSE v_record.attempts + 1
+  END;
+
+  IF v_next_attempts >= p_max_attempts THEN
+    v_lockout_minutes := LEAST(
+      60,
+      POWER(2, GREATEST(0, v_next_attempts - p_max_attempts))::INT
+    );
+    v_locked_until := v_now + v_lockout_minutes * INTERVAL '1 minute';
+  END IF;
+
+  UPDATE public.login_attempts
+  SET
+    attempts = v_next_attempts,
+    first_attempt_at = CASE WHEN v_reset_window THEN v_now ELSE v_record.first_attempt_at END,
+    locked_until = v_locked_until,
+    lockout_duration_minutes = v_lockout_minutes,
+    updated_at = v_now
+  WHERE id = v_record.id
+  RETURNING * INTO v_record;
+
+  RETURN jsonb_build_object(
+    'id', v_record.id,
+    'key', v_record.key,
+    'type', v_record.type,
+    'identifier', v_record.identifier,
+    'attempts', v_record.attempts,
+    'first_attempt_at', v_record.first_attempt_at,
+    'locked_until', v_record.locked_until,
+    'lockout_duration_minutes', v_record.lockout_duration_minutes,
+    'updated_at', v_record.updated_at
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.medigo_record_login_failure(TEXT, TEXT, TEXT, INT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.medigo_record_login_failure(TEXT, TEXT, TEXT, INT) FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.medigo_record_login_failure(TEXT, TEXT, TEXT, INT) TO service_role;
+
+-- Readiness must verify both privileged RPCs used by production persistence and authentication.
+CREATE OR REPLACE FUNCTION public.medigo_database_health()
+RETURNS BOOLEAN
+LANGUAGE SQL
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  SELECT
+    to_regprocedure('public.medigo_persist_order_with_audit(text,jsonb,jsonb,timestamp with time zone)') IS NOT NULL
+    AND to_regprocedure('public.medigo_record_login_failure(text,text,text,integer)') IS NOT NULL
+$$;
+
+REVOKE ALL ON FUNCTION public.medigo_database_health() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.medigo_database_health() FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.medigo_database_health() TO service_role;
