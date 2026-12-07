@@ -464,6 +464,32 @@ export async function recordFailedLogin(
     entries.push({ key: `ip:${cleanIp}`, type: 'IP', identifier: cleanIp, max: MAX_IP_ATTEMPTS });
   }
 
+  if (IS_PRODUCTION_RUNTIME) {
+    for (const entry of entries) {
+      const record = await dbService.recordLoginFailure(
+        entry.key,
+        entry.type,
+        entry.identifier,
+        entry.max,
+      );
+
+      if (record.attempts >= entry.max) {
+        const lockoutSeconds = Math.max(0, record.lockoutDurationMinutes * 60);
+        isLockedOverall = true;
+        maxLockoutSeconds = Math.max(maxLockoutSeconds, lockoutSeconds);
+        if (entry.type === 'EMAIL') emailAttemptsLeft = 0;
+      } else if (entry.type === 'EMAIL') {
+        emailAttemptsLeft = entry.max - record.attempts;
+      }
+    }
+
+    return {
+      attemptsLeft: emailAttemptsLeft,
+      locked: isLockedOverall,
+      remainingLockoutSeconds: maxLockoutSeconds > 0 ? maxLockoutSeconds : undefined,
+    };
+  }
+
   for (const entry of entries) {
     let record = await getStoredAttempt(entry.key);
 
