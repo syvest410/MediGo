@@ -481,6 +481,47 @@ class DatabaseService {
   // PERSISTENT BRUTE-FORCE RATE LIMIT STORAGE
   // ==========================================
 
+  public async recordLoginFailure(
+    key: string,
+    type: 'EMAIL' | 'IP',
+    identifier: string,
+    maxAttempts: number,
+  ): Promise<LoginAttemptRecord> {
+    const supabase = getSupabase();
+    if (!supabase) {
+      throw new Error('Durable server database is unavailable. Login protection is blocked.');
+    }
+
+    const normalizedKey = key.toLowerCase().trim();
+    const { data, error } = await supabase.rpc('medigo_record_login_failure', {
+      p_key: normalizedKey,
+      p_type: type,
+      p_identifier: identifier,
+      p_max_attempts: maxAttempts,
+    });
+    if (error || !data || typeof data !== 'object') {
+      console.error('[Database] Atomic login-attempt increment failed.', error?.code || 'NO_RESULT');
+      throw new Error('Login protection state could not be saved.');
+    }
+
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row || typeof row !== 'object') {
+      throw new Error('Login protection state returned an invalid database result.');
+    }
+
+    return {
+      id: row.id,
+      key: row.key,
+      type: row.type as 'EMAIL' | 'IP',
+      identifier: row.identifier,
+      attempts: Number(row.attempts || 0),
+      firstAttemptAt: row.first_attempt_at,
+      lockedUntil: row.locked_until || null,
+      lockoutDurationMinutes: Number(row.lockout_duration_minutes || 0),
+      updatedAt: row.updated_at,
+    };
+  }
+
   public async getLoginAttempt(key: string): Promise<LoginAttemptRecord | null> {
     const normalizedKey = key.toLowerCase().trim();
     const supabase = getSupabase();
