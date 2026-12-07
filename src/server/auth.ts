@@ -347,35 +347,54 @@ export function requireRole(...allowedRoles: Role[]) {
 const MAX_EMAIL_ATTEMPTS = 5;
 const MAX_IP_ATTEMPTS = 20;
 const WINDOW_MS = 15 * 60 * 1000; // 15-minute sliding window
+const IS_PRODUCTION_RUNTIME = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
 
-// In-memory fallback if persistence fails or in local dev
+// In-memory fallback is available only in local development and automated tests.
+// A production database error must never silently disable persistent brute-force protection.
 const memoryFallbackStore = new Map<string, LoginAttemptRecord>();
 
 async function getStoredAttempt(key: string): Promise<LoginAttemptRecord | null> {
+  if (IS_PRODUCTION_RUNTIME) {
+    return dbService.getLoginAttempt(key);
+  }
+
   try {
     const record = await dbService.getLoginAttempt(key);
-    if (record) return record;
+    if (record) {
+      memoryFallbackStore.set(key, record);
+      return record;
+    }
   } catch (err) {
-    console.warn('[RateLimit] Database lookup failed, falling back to memory:', err);
+    console.warn('[RateLimit] Local database lookup failed; using the development-only fallback:', err);
   }
   return memoryFallbackStore.get(key) || null;
 }
 
 async function saveStoredAttempt(record: LoginAttemptRecord): Promise<void> {
+  if (IS_PRODUCTION_RUNTIME) {
+    await dbService.upsertLoginAttempt(record);
+    return;
+  }
+
   memoryFallbackStore.set(record.key, record);
   try {
     await dbService.upsertLoginAttempt(record);
   } catch (err) {
-    console.warn('[RateLimit] Database upsert failed, preserved in memory:', err);
+    console.warn('[RateLimit] Local rate-limit persistence failed; retained the development-only fallback:', err);
   }
 }
 
 async function deleteStoredAttempt(key: string): Promise<void> {
+  if (IS_PRODUCTION_RUNTIME) {
+    await dbService.clearLoginAttempt(key);
+    return;
+  }
+
   memoryFallbackStore.delete(key);
   try {
     await dbService.clearLoginAttempt(key);
   } catch (err) {
-    console.warn('[RateLimit] Database delete failed:', err);
+    console.warn('[RateLimit] Local rate-limit cleanup failed:', err);
   }
 }
 
@@ -443,6 +462,32 @@ export async function recordFailedLogin(
   const cleanIp = (ip || '127.0.0.1').trim();
   if (cleanIp) {
     entries.push({ key: `ip:${cleanIp}`, type: 'IP', identifier: cleanIp, max: MAX_IP_ATTEMPTS });
+  }
+
+  if (IS_PRODUCTION_RUNTIME) {
+    for (const entry of entries) {
+      const record = await dbService.recordLoginFailure(
+        entry.key,
+        entry.type,
+        entry.identifier,
+        entry.max,
+      );
+
+      if (record.attempts >= entry.max) {
+        const lockoutSeconds = Math.max(0, record.lockoutDurationMinutes * 60);
+        isLockedOverall = true;
+        maxLockoutSeconds = Math.max(maxLockoutSeconds, lockoutSeconds);
+        if (entry.type === 'EMAIL') emailAttemptsLeft = 0;
+      } else if (entry.type === 'EMAIL') {
+        emailAttemptsLeft = entry.max - record.attempts;
+      }
+    }
+
+    return {
+      attemptsLeft: emailAttemptsLeft,
+      locked: isLockedOverall,
+      remainingLockoutSeconds: maxLockoutSeconds > 0 ? maxLockoutSeconds : undefined,
+    };
   }
 
   for (const entry of entries) {

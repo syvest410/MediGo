@@ -1,7 +1,6 @@
-// Entwurf, vor Veröffentlichung anwaltlich prüfen (§ 5 DDG)
 import React from 'react';
-import { ArrowLeft, Building2, Mail, Phone, ShieldCheck, MapPin } from 'lucide-react';
-import { companyConfig } from '../../config/company';
+import { ArrowLeft, Building2, CircleAlert, FileCheck2, MapPin } from 'lucide-react';
+import { companyConfig, getUnfilledCompanyPlaceholders, isCompanyProfileReadyForPublication } from '../../config/company';
 
 interface ImpressumViewProps {
   onBack: () => void;
@@ -9,162 +8,151 @@ interface ImpressumViewProps {
 }
 
 export const ImpressumView: React.FC<ImpressumViewProps> = ({ onBack, isNightShift = false }) => {
-  return (
-    <div className={`min-h-screen py-12 px-4 sm:px-6 lg:px-8 transition-colors ${
-      isNightShift ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
-    }`}>
-      <main id="main-content" tabIndex={-1} className="max-w-4xl mx-auto space-y-8 focus:outline-none">
-        {/* Navigation back */}
-        <div>
-          <button
-            onClick={onBack}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg font-medium text-sm transition-all min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 shadow-sm"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Zurück zur Startseite
-          </button>
-        </div>
+  const ready = isCompanyProfileReadyForPublication();
+  const missing = getUnfilledCompanyPlaceholders();
+  const panel = isNightShift
+    ? 'bg-slate-900 border-slate-800'
+    : 'bg-white border-slate-200';
+  const heading = isNightShift ? 'text-white' : 'text-slate-900';
+  const body = isNightShift ? 'text-slate-300' : 'text-slate-700';
 
-        {/* Header */}
-        <div className="border-b border-slate-200 dark:border-slate-800 pb-6">
-          <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-semibold text-xs tracking-wider uppercase mb-2">
-            <Building2 className="w-4 h-4" />
-            Rechtliche Angaben gemäß § 5 DDG
+  return (
+    <div className={`min-h-screen py-10 px-4 sm:px-6 lg:px-8 ${isNightShift ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
+      <main id="main-content" tabIndex={-1} className="max-w-4xl mx-auto space-y-6 focus:outline-none">
+        <button
+          onClick={onBack}
+          className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium min-h-[44px] ${panel} ${body}`}
+        >
+          <ArrowLeft className="h-4 w-4"/>Zurück
+        </button>
+
+        <header className="border-b border-slate-200 dark:border-slate-800 pb-5">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-500 mb-2">
+            <Building2 className="h-4 w-4"/>Anbieterinformationen
           </div>
           <h1 className="text-3xl font-extrabold tracking-tight">Impressum</h1>
-          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-            Angaben und Anbieterkennzeichnung für den medizinischen Kurierdienst {companyConfig.brandName}
-          </p>
-        </div>
+          <p className={`mt-2 text-sm ${body}`}>{companyConfig.brandName} · geplante regionale B2B-Pilotvorbereitung in Wiesbaden</p>
+        </header>
 
-        {/* Content Cards */}
-        <div className="space-y-6 text-sm leading-relaxed">
-          {/* 1. Anbieter & Rechtsform */}
-          <section className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <MapPin className="w-4 h-4 text-emerald-500" />
-              1. Dienstanbieter
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-              <div>
-                <span className="block text-xs font-semibold uppercase text-slate-600 dark:text-slate-400">Unternehmen & Rechtsform</span>
-                <p className="font-semibold text-base mt-1 text-slate-900 dark:text-slate-100">{companyConfig.name}</p>
-                <p className="text-slate-600 dark:text-slate-400">{companyConfig.legalForm}</p>
-              </div>
-              <div>
-                <span className="block text-xs font-semibold uppercase text-slate-600 dark:text-slate-400">Anschrift & Sitz</span>
-                <p className="mt-1 text-slate-800 dark:text-slate-200">{companyConfig.address.street}</p>
-                <p className="text-slate-800 dark:text-slate-200">{companyConfig.address.zip} {companyConfig.address.city}</p>
-                <p className="text-slate-600 dark:text-slate-400">{companyConfig.address.state}, {companyConfig.address.country}</p>
-              </div>
+        {!ready && (
+          <section className="rounded-2xl border border-amber-700/60 bg-amber-950/30 p-5 space-y-3">
+            <div className="flex items-center gap-2 text-amber-200 font-bold">
+              <CircleAlert className="h-5 w-5"/>Entwurf – noch kein vollständiges Impressum
             </div>
-          </section>
-
-          {/* 2. Vertretungsberechtigte */}
-          <section className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white">2. Vertretungsberechtigte Personen</h2>
-            <p className="text-slate-700 dark:text-slate-300">
-              Vertreten durch die Geschäftsführung:
+            <p className="text-sm leading-6 text-amber-100/85">
+              MediGo ist derzeit ein Projektname für einen geplanten Pilotbetrieb. Der rechtliche Betreiber,
+              seine tatsächliche Niederlassungsanschrift und eine geschäftliche Kontakt-E-Mail wurden noch
+              nicht bestätigt. Diese Seite ist daher kein fertiggestelltes Anbieterkennzeichen und darf nicht
+              als Nachweis eines bereits registrierten oder aktiven Kurierunternehmens verstanden werden.
             </p>
-            <ul className="list-disc list-inside space-y-1 text-slate-800 dark:text-slate-200 font-medium">
-              {companyConfig.representatives.map((rep, idx) => (
-                <li key={idx}>{rep}</li>
-              ))}
-            </ul>
+            <p className="text-sm leading-6 text-amber-100/85">
+              Vor einem geschäftsmäßigen digitalen Dienst müssen die tatsächlich zutreffenden Angaben
+              nach § 5 DDG leicht erkennbar, unmittelbar erreichbar und ständig verfügbar sein.
+              Diese Vorschau erfüllt diese Anbieterkennzeichnung noch nicht.
+            </p>
+            <a className="inline-block text-sm text-amber-200 underline underline-offset-2" href="https://www.gesetze-im-internet.de/ddg/__5.html" target="_blank" rel="noopener noreferrer">
+              § 5 Digitale-Dienste-Gesetz (amtlicher Gesetzestext)
+            </a>
           </section>
+        )}
 
-          {/* 3. Kontaktaufnahme */}
-          <section className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Phone className="w-4 h-4 text-emerald-500" />
-              3. Kontakt
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-              <div>
-                <span className="block text-xs font-semibold uppercase text-slate-600 dark:text-slate-400">Elektronische Post</span>
-                <a 
-                  href={`mailto:${companyConfig.contact.email}`}
-                  className="inline-flex items-center gap-1.5 mt-1 font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
-                >
-                  <Mail className="w-4 h-4" />
-                  {companyConfig.contact.email}
-                </a>
-              </div>
-              <div>
-                <span className="block text-xs font-semibold uppercase text-slate-600 dark:text-slate-400">Telefon Zentrale</span>
-                <a 
-                  href={`tel:${companyConfig.contact.phone.replace(/\s+/g, '')}`}
-                  className="inline-flex items-center gap-1.5 mt-1 font-semibold text-slate-800 dark:text-slate-200 hover:underline"
-                >
-                  <Phone className="w-4 h-4" />
-                  {companyConfig.contact.phone}
-                </a>
-              </div>
-              {companyConfig.contact.dispatchPhone && (
-                <div>
-                  <span className="block text-xs font-semibold uppercase text-slate-600 dark:text-slate-400">Disposition & Fahrdienst</span>
-                  <p className="mt-1 font-medium text-slate-800 dark:text-slate-200">{companyConfig.contact.dispatchPhone}</p>
-                </div>
-              )}
-              {companyConfig.contact.emergencyPhone && (
-                <div>
-                  <span className="block text-xs font-semibold uppercase text-slate-600 dark:text-slate-400">Labor-Notfallhotline</span>
-                  <p className="mt-1 font-medium text-red-600 dark:text-red-400">{companyConfig.contact.emergencyPhone}</p>
-                </div>
-              )}
+        <section className={`rounded-2xl border p-5 space-y-3 ${panel}`}>
+          <h2 className={`font-bold flex items-center gap-2 ${heading}`}><MapPin className="h-4 w-4 text-emerald-500"/>Geplanter Standort</h2>
+          <p className={body}>{companyConfig.operatingBase}</p>
+          <p className={`text-xs leading-5 ${body}`}>
+            Dies ist eine geplante betriebliche Ausgangsregion und keine Geschäftsanschrift,
+            kein Firmensitz und keine ladungsfähige Anschrift.
+          </p>
+        </section>
+
+        <section className={`rounded-2xl border p-5 space-y-4 ${panel}`}>
+          <h2 className={`font-bold ${heading}`}>Angaben zum Diensteanbieter</h2>
+          <div className="grid gap-4 sm:grid-cols-2 text-sm">
+            <div>
+              <p className="text-xs uppercase tracking-wide text-slate-500">Rechtlicher Name</p>
+              <p className={`mt-1 font-semibold ${body}`}>{companyConfig.name || 'Noch nicht festgelegt'}</p>
             </div>
-          </section>
+            {companyConfig.legalForm && (
+              <div>
+                <p className="text-xs uppercase tracking-wide text-slate-500">Rechtsform</p>
+                <p className={`mt-1 ${body}`}>{companyConfig.legalForm}</p>
+              </div>
+            )}
+            {companyConfig.address.street && (
+              <div>
+                <p className="text-xs uppercase tracking-wide text-slate-500">Niederlassungsanschrift</p>
+                <p className={`mt-1 ${body}`}>{companyConfig.address.street}, {companyConfig.address.zip} {companyConfig.address.city}</p>
+              </div>
+            )}
+            {companyConfig.contact.email && (
+              <div>
+                <p className="text-xs uppercase tracking-wide text-slate-500">E-Mail</p>
+                <a className="mt-1 inline-block text-emerald-500 hover:underline" href={`mailto:${companyConfig.contact.email}`}>{companyConfig.contact.email}</a>
+              </div>
+            )}
+            {companyConfig.contact.phone && (
+              <div>
+                <p className="text-xs uppercase tracking-wide text-slate-500">Telefon</p>
+                <p className={`mt-1 ${body}`}>{companyConfig.contact.phone}</p>
+              </div>
+            )}
+          </div>
 
-          {/* 4. Register & Umsatzsteuer */}
-          <section className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-emerald-500" />
-              4. Registereintragung & Steueridentifikation
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-              <div>
-                <span className="block text-xs font-semibold uppercase text-slate-600 dark:text-slate-400">Handelsregister</span>
-                <p className="mt-1 text-slate-800 dark:text-slate-200">Registergericht: {companyConfig.register.court}</p>
-                <p className="text-slate-800 dark:text-slate-200">Registernummer: {companyConfig.register.number}</p>
-              </div>
-              <div>
-                <span className="block text-xs font-semibold uppercase text-slate-600 dark:text-slate-400">Umsatzsteuer-Identifikationsnummer</span>
-                <p className="mt-1 text-slate-800 dark:text-slate-200">gemäß § 27 a Umsatzsteuergesetz:</p>
-                <p className="font-mono font-semibold text-slate-900 dark:text-slate-100">{companyConfig.vatId}</p>
-              </div>
+          {companyConfig.representatives.length > 0 && (
+            <div>
+              <p className="text-xs uppercase tracking-wide text-slate-500">Vertretungsberechtigte Personen</p>
+              <ul className={`mt-1 list-disc list-inside ${body}`}>
+                {companyConfig.representatives.map(person => <li key={person}>{person}</li>)}
+              </ul>
             </div>
-          </section>
-
-          {/* 5. Aufsichtsbehörde */}
-          <section className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-2">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white">5. Zuständige Aufsichtsbehörde</h2>
-            <p className="text-slate-800 dark:text-slate-200 font-medium">{companyConfig.supervisoryAuthority.name}</p>
-            <p className="text-slate-600 dark:text-slate-400">{companyConfig.supervisoryAuthority.address}</p>
-          </section>
-
-          {/* 6. Zertifikate (Rendered only if filled) */}
-          {companyConfig.heldCertificates.length > 0 && (
-            <section className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">6. Registrierungen & Zertifikate</h2>
-              <div className="space-y-2">
-                {companyConfig.heldCertificates.map((cert, idx) => (
-                  <div key={idx} className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-lg text-xs">
-                    <p className="font-semibold text-slate-900 dark:text-white">{cert.name}</p>
-                    <p className="text-slate-600 dark:text-slate-400">Aussteller: {cert.issuer} • Registriernummer: {cert.number} (Gültig bis: {cert.validUntil})</p>
-                  </div>
-                ))}
-              </div>
-            </section>
           )}
 
-          {/* 7. Streitbeilegung */}
-          <section className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-2">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white">7. Verbraucherstreitbeilegung</h2>
-            <p className="text-slate-700 dark:text-slate-300">
-              Wir sind nicht bereit oder verpflichtet, an Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle teilzunehmen. Die Dienstleistungen richten sich primär an gewerbliche und institutionelle Partner (Kliniken, Praxen und medizinische Labore).
-            </p>
-          </section>
-        </div>
+          {companyConfig.register.court && companyConfig.register.number && (
+            <div>
+              <p className="text-xs uppercase tracking-wide text-slate-500">Registereintragung</p>
+              <p className={body}>{companyConfig.register.court} · {companyConfig.register.number}</p>
+            </div>
+          )}
+
+          {companyConfig.vatId && (
+            <div>
+              <p className="text-xs uppercase tracking-wide text-slate-500">Umsatzsteuer-Identifikationsnummer</p>
+              <p className={body}>{companyConfig.vatId}</p>
+            </div>
+          )}
+
+          {companyConfig.wirtschaftId && (
+            <div>
+              <p className="text-xs uppercase tracking-wide text-slate-500">Wirtschafts-Identifikationsnummer</p>
+              <p className={body}>{companyConfig.wirtschaftId}</p>
+            </div>
+          )}
+
+          {companyConfig.supervisoryAuthority.name && (
+            <div>
+              <p className="text-xs uppercase tracking-wide text-slate-500">Aufsichtsbehörde (sofern für die angebotene Tätigkeit einschlägig)</p>
+              <p className={body}>{companyConfig.supervisoryAuthority.name}</p>
+              <p className={body}>{companyConfig.supervisoryAuthority.address}</p>
+            </div>
+          )}
+        </section>
+
+        <section className={`rounded-2xl border p-5 space-y-3 ${panel}`}>
+          <h2 className={`font-bold flex items-center gap-2 ${heading}`}><FileCheck2 className="h-4 w-4 text-emerald-500"/>Prüfliste vor Veröffentlichung</h2>
+          <ul className={`list-disc list-inside space-y-2 text-sm ${body}`}>
+            <li>Rechtlichen Betreiber und tatsächliche Niederlassungsanschrift festlegen.</li>
+            <li>Erreichbare geschäftliche E-Mail-Adresse und geeignete Kontaktmöglichkeit eintragen.</li>
+            <li>Rechtsform und vertretungsberechtigte Personen nur entsprechend der tatsächlichen Unternehmensform ergänzen.</li>
+            <li>Registergericht und Registernummer nur nennen, wenn eine tatsächliche Registereintragung besteht.</li>
+            <li>Umsatzsteuer-Identifikationsnummer oder Wirtschafts-Identifikationsnummer nur nennen, wenn sie zugeteilt wurde.</li>
+            <li>Zuständige Aufsichtsbehörde nur nennen, wenn die konkrete Tätigkeit einer behördlichen Zulassung unterliegt; berufsrechtliche Angaben nur bei tatsächlich reglementiertem Beruf.</li>
+            <li>Angaben mit Registerauszügen, steuerlichen Bescheiden und gegebenenfalls einer Rechtsberatung abgleichen.</li>
+          </ul>
+          <p className="text-[11px] leading-5 text-slate-500">
+            Interner Profilstatus: {missing.length} noch offene Angaben bzw. Prüfungen. Die Liste ist eine Arbeitshilfe,
+            keine abschließende rechtliche Bewertung.
+          </p>
+        </section>
       </main>
     </div>
   );

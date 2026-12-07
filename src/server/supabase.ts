@@ -1,34 +1,60 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 let supabaseClient: SupabaseClient | null = null;
+let supabaseConfigFingerprint = '';
 
-export function getResolvedSupabaseKeys(): { url: string | undefined; key: string | undefined; isSecretKey: boolean } {
+function isServiceRoleCredential(value: string): boolean {
+  if (!value) return false;
+  // Current Supabase secret keys are server-only and use the sb_secret_ prefix.
+  if (value.startsWith('sb_secret_')) return true;
+
+  // Legacy service_role keys are JWTs. Verify the signed-key's role claim
+  // without logging or exposing the credential itself.
+  const payload = value.split('.')[1];
+  if (!payload) return false;
+  try {
+    const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    return decoded?.role === 'service_role';
+  } catch {
+    return false;
+  }
+}
+
+export function getResolvedSupabaseKeys(): {
+  url: string | undefined;
+  key: string | undefined;
+  isSecretKey: boolean;
+} {
   const url = process.env.SUPABASE_URL;
   let serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
   let anonKey = process.env.SUPABASE_ANON_KEY || '';
 
-  // Auto-correct if user swapped the publishable and secret keys in the environment settings
-  if (serviceRoleKey.startsWith('sb_publishable') && anonKey.startsWith('sb_secret')) {
+  // Accept a corrected pair if the publishable and secret values were swapped.
+  if (serviceRoleKey.startsWith('sb_publishable_') && anonKey.startsWith('sb_secret_')) {
     const temp = serviceRoleKey;
     serviceRoleKey = anonKey;
     anonKey = temp;
   }
 
-  // Choose the best key available (prefer secret/service role key for backend operations)
   const key = serviceRoleKey || anonKey || undefined;
-  const isSecretKey = Boolean(key && (key.startsWith('sb_secret') || key.includes('service_role')));
-
-  return { url, key, isSecretKey };
+  return {
+    url,
+    key,
+    // An anon/publishable key must never be treated as the server's database credential.
+    isSecretKey: Boolean(serviceRoleKey && isServiceRoleCredential(serviceRoleKey)),
+  };
 }
 
+/**
+ * Returns a server-only Supabase client. The anon/publishable key is deliberately
+ * not accepted here: all calls made through this module run with server privileges.
+ */
 export function getSupabase(): SupabaseClient | null {
-  const { url, key } = getResolvedSupabaseKeys();
+  const { url, key, isSecretKey } = getResolvedSupabaseKeys();
+  if (!url || !key || !isSecretKey) return null;
 
-  if (!url || !key) {
-    return null;
-  }
-
-  if (!supabaseClient) {
+  const fingerprint = `${url}:${key}`;
+  if (!supabaseClient || supabaseConfigFingerprint !== fingerprint) {
     try {
       supabaseClient = createClient(url, key, {
         auth: {
@@ -36,8 +62,11 @@ export function getSupabase(): SupabaseClient | null {
           autoRefreshToken: false,
         },
       });
-      console.log('[Supabase] Initialized Supabase client for URL:', url);
+      supabaseConfigFingerprint = fingerprint;
+      console.log('[Supabase] Initialized server-only Supabase client.');
     } catch (err) {
+      supabaseClient = null;
+      supabaseConfigFingerprint = '';
       console.error('[Supabase] Initialization error:', err);
       return null;
     }
@@ -55,16 +84,33 @@ export interface SupabaseDetailedStatus {
   errorMessage?: string;
 }
 
+let readinessCache: { fingerprint: string; expiresAt: number; status: SupabaseDetailedStatus } | null = null;
+const READINESS_CACHE_MS = 5000;
+
+const REQUIRED_TABLES = [
+  'users',
+  'orders',
+  'organizations',
+  'audit_logs',
+  'login_attempts',
+  'refresh_tokens',
+] as const;
+
 export async function verifySupabaseTables(): Promise<SupabaseDetailedStatus> {
-  const { url, key } = getResolvedSupabaseKeys();
-  if (!url || !key) {
+  const { url, key, isSecretKey } = getResolvedSupabaseKeys();
+  if (!url || !key || !isSecretKey) {
     return {
       configured: false,
       connected: false,
       tablesExist: false,
-      missingTables: ['users', 'orders'],
-      errorMessage: 'SUPABASE_URL or SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY is missing.',
+      missingTables: [...REQUIRED_TABLES],
+      errorMessage: 'A SUPABASE_URL and server-only SUPABASE_SERVICE_ROLE_KEY are required.',
     };
+  }
+
+  const fingerprint = `${url}:${key}`;
+  if (readinessCache && readinessCache.fingerprint === fingerprint && readinessCache.expiresAt > Date.now()) {
+    return readinessCache.status;
   }
 
   const client = getSupabase();
@@ -74,55 +120,78 @@ export async function verifySupabaseTables(): Promise<SupabaseDetailedStatus> {
       connected: false,
       url,
       tablesExist: false,
-      missingTables: ['users', 'orders'],
-      errorMessage: 'Failed to initialize Supabase client.',
+      missingTables: [...REQUIRED_TABLES],
+      errorMessage: 'The server-only Supabase client could not be initialized.',
     };
   }
 
   const missingTables: string[] = [];
-  let userErrorMsg: string | undefined;
+  const failures: string[] = [];
+  let connected = true;
 
-  try {
-    const { error: userError } = await client.from('users').select('id').limit(1);
-    if (userError) {
-      if (userError.code === 'PGRST205' || userError.message?.includes('schema cache')) {
-        missingTables.push('users');
-      } else {
-        userErrorMsg = userError.message;
+  for (const table of REQUIRED_TABLES) {
+    try {
+      const { error } = await client.from(table).select('id').limit(1);
+      if (error) {
+        if (
+          error.code === 'PGRST205' ||
+          error.code === '42P01' ||
+          error.message?.toLowerCase().includes('schema cache') ||
+          error.message?.toLowerCase().includes('does not exist')
+        ) {
+          missingTables.push(table);
+        } else {
+          failures.push(table);
+          console.error(`[Supabase] Readiness probe failed for table ${table}.`);
+        }
       }
+    } catch {
+      connected = false;
+      failures.push(table);
     }
-  } catch (err: any) {
-    missingTables.push('users');
-    userErrorMsg = err?.message;
   }
 
+  // Confirm the migration RPCs used for transaction-safe shipment persistence are installed.
   try {
-    const { error: orderError } = await client.from('orders').select('id').limit(1);
-    if (orderError) {
-      if (orderError.code === 'PGRST205' || orderError.message?.includes('schema cache')) {
-        missingTables.push('orders');
-      }
+    const { data: healthData, error: healthError } = await client.rpc('medigo_database_health');
+    if (healthError || healthData !== true) {
+      failures.push('database readiness RPC');
     }
   } catch {
-    missingTables.push('orders');
+    connected = false;
+    failures.push('database readiness RPC');
   }
 
-  const tablesExist = missingTables.length === 0;
-
-  return {
+  const tablesExist = missingTables.length === 0 && failures.length === 0;
+  const status: SupabaseDetailedStatus = {
     configured: true,
-    connected: true,
+    connected,
     url,
     tablesExist,
     missingTables,
-    errorMessage: tablesExist ? undefined : (userErrorMsg || 'Tables "users" and "orders" have not been created yet in Supabase SQL Editor.'),
+    errorMessage: tablesExist
+      ? undefined
+      : missingTables.length > 0
+        ? `Required database tables are missing: ${missingTables.join(', ')}.`
+        : 'One or more required database tables or server RPC functions could not be queried with the server credential.',
   };
+  if (tablesExist) {
+    readinessCache = { fingerprint, expiresAt: Date.now() + READINESS_CACHE_MS, status };
+  } else {
+    readinessCache = null;
+  }
+  return status;
 }
 
-export function checkSupabaseStatus(): { configured: boolean; url?: string } {
-  const { url, key } = getResolvedSupabaseKeys();
+export function checkSupabaseStatus(): {
+  configured: boolean;
+  serviceRoleAvailable: boolean;
+  url?: string;
+} {
+  const { url, key, isSecretKey } = getResolvedSupabaseKeys();
   return {
-    configured: Boolean(url && key),
+    configured: Boolean(url && key && isSecretKey),
+    serviceRoleAvailable: isSecretKey,
     url: url || undefined,
   };
 }

@@ -6,10 +6,10 @@ import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { dbService } from './db';
+import { verifySupabaseTables } from './supabase';
 import { prisma, isPrismaAvailable } from './prisma';
 import {
   TransitionOrderSchema,
-  OfflineSyncItemSchema,
   CreateOrderSchema,
   CreateUserSchema,
   UpdateUserSchema,
@@ -57,7 +57,6 @@ import {
   ChainOfCustody,
   TemperatureTelemetry,
   AuditLog,
-  PendingOfflineAction,
   User,
   RefreshTokenRecord,
 } from '../types';
@@ -148,16 +147,96 @@ app.get('/api/health', (req, res) => {
 // Database & Backend Status (Anonymous callers receive safe minimal response; ADMIN receives detailed telemetry)
 app.get('/api/db/status', optionalAuth, async (req: AuthenticatedRequest, res) => {
   try {
+    // Even an older browser session must not reveal counts or row status until
+    // the owner has reviewed the existing production data in Supabase.
+    if (IS_PRODUCTION_RUNTIME && process.env.MEDIGO_EXISTING_DATA_REVIEWED !== 'true') {
+      const status = await verifySupabaseTables();
+      const available = status.configured && status.connected && status.tablesExist;
+      return res.json({
+        provider: available ? 'supabase' : 'unavailable',
+        supabaseConfigured: status.configured,
+        supabaseConnected: status.connected,
+        tablesCreated: status.tablesExist,
+        existingDataReviewed: false,
+        userCount: 0,
+        orderCount: 0,
+        existingOrderRowsFound: 0,
+        existingOrganizationRowsFound: 0,
+        message: available
+          ? 'The database is connected. The owner must review existing accounts, facilities and shipments in Supabase before sign-in is enabled.'
+          : 'The server database is unavailable. Application access is blocked.',
+      });
+    }
+
     if (req.user && (req.user.role === 'ADMIN' || req.user.role === 'DISPATCHER')) {
       const status = await dbService.getDetailedStatus();
       return res.json(status);
     }
-    // Safe response for unauthenticated or non-admin callers (no database URLs, table names, or counts)
-    res.json({ ok: true });
-  } catch (err: any) {
-    res.json({ ok: true });
+
+    if (IS_PRODUCTION_RUNTIME && process.env.MEDIGO_EXISTING_DATA_REVIEWED === 'true') {
+      const status = await verifySupabaseTables();
+      const available = status.configured && status.connected && status.tablesExist;
+      return res.json({
+        provider: available ? 'supabase' : 'unavailable',
+        supabaseConfigured: status.configured,
+        supabaseConnected: status.connected,
+        tablesCreated: status.tablesExist,
+        existingDataReviewed: true,
+        userCount: 0,
+        orderCount: 0,
+        message: available
+          ? 'Database is ready. Sign-in is available to accounts provisioned by the administrator.'
+          : status.errorMessage || 'The durable server database is unavailable.',
+      });
+    }
+
+    return res.json({ ok: true });
+  } catch {
+    return res.json({ ok: true });
   }
 });
+
+// Production API traffic is blocked unless every required durable table is reachable
+// through the server-only Supabase credential. Health and safe status probes remain public.
+const IS_PRODUCTION_RUNTIME = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+app.use('/api', async (req, res, next) => {
+  if (!IS_PRODUCTION_RUNTIME || req.path === '/health' || req.path === '/db/status') return next();
+
+  if (process.env.MEDIGO_EXISTING_DATA_REVIEWED !== 'true') {
+    return res.status(423).json({
+      message: 'Production sign-in and application access are locked. The owner must review existing Supabase users, organizations and orders, then explicitly set MEDIGO_EXISTING_DATA_REVIEWED=true.',
+      code: 'EXISTING_DATA_REVIEW_REQUIRED',
+    });
+  }
+
+  try {
+    const status = await verifySupabaseTables();
+    if (!status.configured || !status.connected || !status.tablesExist) {
+      return res.status(503).json({
+        message: 'The durable server database is unavailable. Authenticated application and shipment operations are blocked.',
+        code: 'DATABASE_UNAVAILABLE',
+      });
+    }
+    return next();
+  } catch {
+    return res.status(503).json({
+      message: 'The durable server database is unavailable. Application operations are blocked.',
+      code: 'DATABASE_UNAVAILABLE',
+    });
+  }
+});
+
+// Live specimen workflow remains disabled in production until operations, evidence,
+// equipment, insurance and compliance readiness are verified and explicitly approved.
+function requireLiveShipmentOperations(_req: express.Request, res: express.Response, next: express.NextFunction) {
+  if (IS_PRODUCTION_RUNTIME) {
+    return res.status(423).json({
+      message: 'Live shipment operations are disabled until operational and compliance readiness has been independently verified.',
+      code: 'LIVE_SHIPMENT_OPERATIONS_DISABLED',
+    });
+  }
+  return next();
+}
 
 // Endpoint to retrieve the SQL schema (ADMIN only, disabled in production)
 app.get('/api/db/schema-sql', requireRole('ADMIN'), (req: AuthenticatedRequest, res) => {
@@ -716,9 +795,9 @@ app.post('/api/users', requireAdmin, async (req: AuthenticatedRequest, res) => {
     }
     const payload = parseResult.data;
 
-    if (['CLIENT_CLINIC', 'LAB_STAFF'].includes(payload.role) && !payload.contractNumber) {
+    if (['CLIENT_CLINIC', 'LAB_STAFF'].includes(payload.role) && (!payload.organizationId || !payload.contractNumber)) {
       return res.status(400).json({
-        message: `Contract Number is legally mandatory for role ${payload.role}. E.g. CTR-2026-CLN-###`,
+        message: 'Select an existing active facility record and its real agreement reference before provisioning a clinic or laboratory account.',
       });
     }
 
@@ -883,7 +962,7 @@ function checkTrackingRateLimit(ip: string): boolean {
 }
 
 // GET Public Tracking Milestones (External/Unauthenticated Inquiry - Zero medical details leaked)
-app.get('/api/orders/track/:trackingNumber', async (req, res) => {
+app.get('/api/orders/track/:trackingNumber', requireLiveShipmentOperations, async (req, res) => {
   try {
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkTrackingRateLimit(clientIp)) {
@@ -919,7 +998,7 @@ app.get('/api/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =
 });
 
 // POST Create Order (Clinic / Org Staff / Dispatcher / Admin)
-app.post('/api/orders', requireRole('ADMIN', 'DISPATCHER', 'CLIENT_CLINIC', 'ORG_STAFF'), async (req: AuthenticatedRequest, res) => {
+app.post('/api/orders', requireLiveShipmentOperations, requireRole('ADMIN', 'DISPATCHER', 'CLIENT_CLINIC', 'ORG_STAFF'), async (req: AuthenticatedRequest, res) => {
   try {
     const user = req.user!;
     const parseResult = CreateOrderSchema.safeParse(req.body);
@@ -930,6 +1009,28 @@ app.post('/api/orders', requireRole('ADMIN', 'DISPATCHER', 'CLIENT_CLINIC', 'ORG
       });
     }
     const newOrderData = parseResult.data as any;
+
+    // Server-owned identity, tracking and workflow fields must never be accepted
+    // from a clinic/driver browser payload.
+    newOrderData.id = `ORD-${crypto.randomUUID()}`;
+    newOrderData.trackingNumber = `DE-MG-${new Date().getFullYear()}-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
+    newOrderData.publicAccessToken = crypto.randomBytes(24).toString('base64url');
+    newOrderData.status = 'SCHEDULED';
+    newOrderData.p650Verified = false;
+    newOrderData.driverId = undefined;
+    newOrderData.driverName = undefined;
+    newOrderData.vehicleRegNumber = undefined;
+    newOrderData.createdById = user.id;
+    newOrderData.createdByOrg = user.organization || user.name;
+
+    // Origin facilities must come from the authenticated account, never the caller.
+    if (user.role === 'CLIENT_CLINIC' || user.role === 'ORG_STAFF') {
+      if (!user.organizationId || !user.organization) {
+        return res.status(403).json({ message: 'Your account must be linked to a verified origin facility before creating orders.' });
+      }
+      newOrderData.originOrganizationId = user.organizationId;
+      newOrderData.pickupClinicName = user.organization;
+    }
 
     // Least Privilege: Prevent client clinics or org staff from spoofing orders for other healthcare facilities
     if (user.role === 'CLIENT_CLINIC' || user.role === 'ORG_STAFF') {
@@ -943,29 +1044,18 @@ app.post('/api/orders', requireRole('ADMIN', 'DISPATCHER', 'CLIENT_CLINIC', 'ORG
       }
     }
 
-    if (!newOrderData.id) {
-      newOrderData.id = `ORD-DE-${Date.now().toString().slice(-4)}`;
-    }
-    if (!newOrderData.trackingNumber) {
-      newOrderData.trackingNumber = `DE-UN3373-2026-${Math.floor(1000 + Math.random() * 9000)}`;
-    }
-    if (!newOrderData.publicAccessToken) {
-      newOrderData.publicAccessToken = `TOK-${Math.random().toString(36).substring(2, 10).toUpperCase()}`;
-    }
-    if (!newOrderData.status) {
-      newOrderData.status = 'SCHEDULED';
-    }
     newOrderData.createdAt = new Date().toISOString();
     newOrderData.updatedAt = newOrderData.createdAt;
 
-    const createdOrder = await dbService.createOrder(newOrderData);
-
-    await dbService.createAuditLog({
-      orderId: createdOrder.id,
-      actionDescription: `ORDER_CREATED: Tracking #${createdOrder.trackingNumber} by ${user.name}`,
+    const createdOrder = await dbService.createOrder(newOrderData, {
+      orderId: newOrderData.id,
+      previousState: null,
+      newState: 'SCHEDULED',
+      actionDescription: `ORDER_CREATED: Tracking #${newOrderData.trackingNumber} by ${user.name}`,
       userId: user.id,
       userName: user.name,
       userRole: user.role,
+      deviceId: 'SERVER',
     });
 
     res.status(201).json(sanitizeOrderForRole(createdOrder, user.role));
@@ -975,7 +1065,7 @@ app.post('/api/orders', requireRole('ADMIN', 'DISPATCHER', 'CLIENT_CLINIC', 'ORG
 });
 
 // POST Transition Order Status (Enforces UN 3373 State Machine, Quarantine & Least Privilege)
-app.post('/api/orders/:id/transition', requireAuth, async (req: AuthenticatedRequest, res) => {
+app.post('/api/orders/:id/transition', requireLiveShipmentOperations, requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
     const user = req.user!;
     const { id } = req.params;
@@ -1052,6 +1142,9 @@ app.post('/api/orders/:id/transition', requireAuth, async (req: AuthenticatedReq
       });
     }
 
+    const previousStatus = existingOrder.status;
+    const previousUpdatedAt = existingOrder.updatedAt;
+
     // Apply status update
     existingOrder.status = targetStatus as any;
     existingOrder.updatedAt = new Date().toISOString();
@@ -1068,13 +1161,21 @@ app.post('/api/orders/:id/transition', requireAuth, async (req: AuthenticatedReq
       if (!existingOrder.chainOfCustodyLogs) existingOrder.chainOfCustodyLogs = [];
       existingOrder.chainOfCustodyLogs.push({
         ...context.pickupSignature,
-        id: `COC-${Date.now()}`,
+        pinCodeVerified: false,
+        pinCode: undefined,
+        cryptoSignature: undefined,
+        coords: undefined,
+        gpsLatitude: undefined,
+        gpsLongitude: undefined,
+        gpsAccuracyMeters: undefined,
+        deviceId: undefined,
+        id: `COC-${crypto.randomUUID()}`,
         orderId: existingOrder.id,
         timestamp: new Date().toISOString(),
-        gpsLatitude: coords?.lat || 50.1109,
-        gpsLongitude: coords?.lng || 8.6821,
-        gpsAccuracyMeters: coords?.accuracyMeters || 5.0,
-        deviceId: deviceId || 'WEB-CLIENT',
+        gpsLatitude: coords?.lat,
+        gpsLongitude: coords?.lng,
+        gpsAccuracyMeters: coords?.accuracyMeters,
+        deviceId: deviceId,
       } as any);
     }
 
@@ -1082,13 +1183,14 @@ app.post('/api/orders/:id/transition', requireAuth, async (req: AuthenticatedReq
       if (!existingOrder.chainOfCustodyLogs) existingOrder.chainOfCustodyLogs = [];
       existingOrder.chainOfCustodyLogs.push({
         ...context.deliverySignature,
-        id: `COC-${Date.now()}`,
+        pinCodeVerified: false,
+        id: `COC-${crypto.randomUUID()}`,
         orderId: existingOrder.id,
         timestamp: new Date().toISOString(),
-        gpsLatitude: coords?.lat || 50.1109,
-        gpsLongitude: coords?.lng || 8.6821,
-        gpsAccuracyMeters: coords?.accuracyMeters || 5.0,
-        deviceId: deviceId || 'WEB-CLIENT',
+        gpsLatitude: coords?.lat,
+        gpsLongitude: coords?.lng,
+        gpsAccuracyMeters: coords?.accuracyMeters,
+        deviceId: deviceId,
       } as any);
     }
 
@@ -1096,20 +1198,18 @@ app.post('/api/orders/:id/transition', requireAuth, async (req: AuthenticatedReq
       existingOrder.cancellationReason = context.cancellationReason as any;
     }
 
-    const updatedOrder = await dbService.updateOrder(id, existingOrder);
-
-    await dbService.createAuditLog({
+    const updatedOrder = await dbService.updateOrder(id, existingOrder, {
       orderId: id,
-      previousState: existingOrder.status,
+      previousState: previousStatus,
       newState: targetStatus as any,
       actionDescription: `STATUS_TRANSITION_TO_${targetStatus}`,
       userId: user.id,
       userName: user.name,
       userRole: user.role,
-      gpsLatitude: coords?.lat || 50.1109,
-      gpsLongitude: coords?.lng || 8.6821,
-      deviceId: deviceId || 'WEB-CLIENT',
-    });
+      gpsLatitude: coords?.lat,
+      gpsLongitude: coords?.lng,
+      deviceId: deviceId || 'SERVER',
+    }, previousUpdatedAt);
 
     res.json({
       success: true,
@@ -1123,7 +1223,7 @@ app.post('/api/orders/:id/transition', requireAuth, async (req: AuthenticatedReq
 });
 
 // POST Driver Claims Open Order from Job Board
-app.post('/api/orders/:id/claim', requireRole('DRIVER', 'DISPATCHER', 'ADMIN'), async (req: AuthenticatedRequest, res) => {
+app.post('/api/orders/:id/claim', requireLiveShipmentOperations, requireRole('DRIVER', 'DISPATCHER', 'ADMIN'), async (req: AuthenticatedRequest, res) => {
   try {
     const user = req.user!;
     const { id } = req.params;
@@ -1139,6 +1239,7 @@ app.post('/api/orders/:id/claim', requireRole('DRIVER', 'DISPATCHER', 'ADMIN'), 
       });
     }
 
+    const previousUpdatedAt = order.updatedAt;
     order.driverId = user.id;
     order.driverName = user.name;
     if (user.vehicleRegNumber) {
@@ -1146,15 +1247,16 @@ app.post('/api/orders/:id/claim', requireRole('DRIVER', 'DISPATCHER', 'ADMIN'), 
     }
     order.updatedAt = new Date().toISOString();
 
-    const updated = await dbService.updateOrder(id, order);
-
-    await dbService.createAuditLog({
+    const updated = await dbService.updateOrder(id, order, {
       orderId: id,
-      actionDescription: `ORDER_CLAIMED_BY_COURIER: ${user.name} (${user.vehicleRegNumber || 'Thermo Van'})`,
+      previousState: order.status,
+      newState: order.status,
+      actionDescription: `ORDER_CLAIMED_BY_COURIER: ${user.name} (${user.vehicleRegNumber || 'Vehicle not assigned'})`,
       userId: user.id,
       userName: user.name,
       userRole: user.role,
-    });
+      deviceId: 'SERVER',
+    }, previousUpdatedAt);
 
     res.json({
       success: true,
@@ -1167,7 +1269,7 @@ app.post('/api/orders/:id/claim', requireRole('DRIVER', 'DISPATCHER', 'ADMIN'), 
 });
 
 // PATCH Update Order (Admin and Dispatchers only)
-app.patch('/api/orders/:id', requireRole('ADMIN', 'DISPATCHER'), async (req: AuthenticatedRequest, res) => {
+app.patch('/api/orders/:id', requireLiveShipmentOperations, requireRole('ADMIN', 'DISPATCHER'), async (req: AuthenticatedRequest, res) => {
   try {
     const { id } = req.params;
     const parseResult = PatchOrderSchema.safeParse(req.body);
@@ -1195,17 +1297,17 @@ app.patch('/api/orders/:id', requireRole('ADMIN', 'DISPATCHER'), async (req: Aut
       }
     }
 
-    const updatedOrder = await dbService.updateOrder(id, { ...existingOrder, ...updates });
-
-    await dbService.createAuditLog({
+    const previousUpdatedAt = existingOrder.updatedAt;
+    const updatedOrder = await dbService.updateOrder(id, { ...existingOrder, ...updates }, {
       orderId: id,
       previousState: existingOrder.status,
       newState: updates.status || existingOrder.status,
       actionDescription: updates.status ? `STATUS_CHANGED_TO_${updates.status}` : 'ORDER_UPDATED',
-      userId: req.user?.id || 'CLIENT_APP',
-      userName: req.user?.name || 'Administrator',
-      userRole: req.user?.role || 'DISPATCHER',
-    });
+      userId: req.user!.id,
+      userName: req.user!.name,
+      userRole: req.user!.role,
+      deviceId: 'SERVER',
+    }, previousUpdatedAt);
 
     res.json(sanitizeOrderForRole(updatedOrder || existingOrder, req.user!.role));
   } catch (err: any) {
@@ -1214,7 +1316,7 @@ app.patch('/api/orders/:id', requireRole('ADMIN', 'DISPATCHER'), async (req: Aut
 });
 
 // POST Pre-Trip Checklist
-app.post('/api/orders/:id/pre-trip-check', requireRole('DRIVER', 'DISPATCHER', 'ADMIN'), async (req: AuthenticatedRequest, res) => {
+app.post('/api/orders/:id/pre-trip-check', requireLiveShipmentOperations, requireRole('DRIVER', 'DISPATCHER', 'ADMIN'), async (req: AuthenticatedRequest, res) => {
   try {
     const user = req.user!;
     const { id } = req.params;
@@ -1248,22 +1350,28 @@ app.post('/api/orders/:id/pre-trip-check', requireRole('DRIVER', 'DISPATCHER', '
         message: 'Pre-trip checklist failed. Biological transport vehicle not approved for departure.',
       });
     }
+    if (order.status !== 'SCHEDULED') {
+      return res.status(409).json({
+        message: 'A pre-trip check can only be recorded for a scheduled shipment.',
+      });
+    }
 
+    const previousStatus = order.status;
+    const previousUpdatedAt = order.updatedAt;
     order.preTripCheck = checkData as any;
     order.status = 'PRE_TRIP_CHECK';
     order.updatedAt = new Date().toISOString();
 
-    const updated = await dbService.updateOrder(id, order);
-
-    await dbService.createAuditLog({
+    const updated = await dbService.updateOrder(id, order, {
       orderId: id,
-      previousState: 'SCHEDULED',
+      previousState: previousStatus,
       newState: 'PRE_TRIP_CHECK',
       actionDescription: `PRE_TRIP_CHECK_COMPLETED: Vehicle ${checkData.vehicleRegNumber}`,
       userId: user.id,
-      userName: checkData.vehicleRegNumber || user.name || 'Driver',
-      userRole: 'DRIVER',
-    });
+      userName: user.name,
+      userRole: user.role,
+      deviceId: 'SERVER',
+    }, previousUpdatedAt);
 
     res.json(sanitizeOrderForRole(updated || order, user.role));
   } catch (err: any) {
@@ -1272,7 +1380,7 @@ app.post('/api/orders/:id/pre-trip-check', requireRole('DRIVER', 'DISPATCHER', '
 });
 
 // POST Handover / Chain of Custody Signature Sign-off
-app.post('/api/orders/:id/chain-of-custody', requireAuth, async (req: AuthenticatedRequest, res) => {
+app.post('/api/orders/:id/chain-of-custody', requireLiveShipmentOperations, requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
     const user = req.user!;
     const { id } = req.params;
@@ -1290,14 +1398,30 @@ app.post('/api/orders/:id/chain-of-custody', requireAuth, async (req: Authentica
       return res.status(404).json({ message: 'Order not found' });
     }
 
-    const updated = await dbService.appendChainOfCustody(id, log as any);
-
-    await dbService.createAuditLog({
+    const serverRecordedLog = {
+      ...log,
+      id: `COC-${crypto.randomUUID()}`,
+      orderId: id,
+      timestamp: new Date().toISOString(),
+      clientRecordedAt: log.clientRecordedAt || log.timestamp || undefined,
+      serverIngestedAt: new Date().toISOString(),
+      // A caller-supplied PIN boolean/signature/GPS value is not independent verification.
+      pinCodeVerified: false,
+      pinCode: undefined,
+      cryptoSignature: undefined,
+      coords: undefined,
+      gpsLatitude: undefined,
+      gpsLongitude: undefined,
+      gpsAccuracyMeters: undefined,
+      deviceId: undefined,
+    };
+    const updated = await dbService.appendChainOfCustody(id, serverRecordedLog as any, {
       orderId: id,
       actionDescription: `SIGNATURE_ACQUIRED_${log.eventType}: ${log.staffName}`,
       userId: user.id,
       userName: log.staffName,
       userRole: user.role,
+      deviceId: 'SERVER',
     });
 
     res.json(sanitizeOrderForRole(updated || order, user.role));
@@ -1307,7 +1431,7 @@ app.post('/api/orders/:id/chain-of-custody', requireAuth, async (req: Authentica
 });
 
 // POST Temperature Telemetry (Authenticated & Authorized Couriers/Dispatchers/Admins Only)
-app.post('/api/orders/:id/temperature', requireRole('DRIVER', 'DISPATCHER', 'ADMIN'), async (req: AuthenticatedRequest, res) => {
+app.post('/api/orders/:id/temperature', requireLiveShipmentOperations, requireRole('DRIVER', 'DISPATCHER', 'ADMIN'), async (req: AuthenticatedRequest, res) => {
   try {
     const user = req.user!;
     const { id } = req.params;
@@ -1329,17 +1453,14 @@ app.post('/api/orders/:id/temperature', requireRole('DRIVER', 'DISPATCHER', 'ADM
       return res.status(404).json({ message: 'Order not found' });
     }
 
-    const updated = await dbService.appendTemperatureReading(id, telemetry as any);
-
-    if (telemetry.isBreach) {
-      await dbService.createAuditLog({
-        orderId: id,
-        actionDescription: `TEMPERATURE_BREACH_ALERT: ${telemetry.tempCelsius}°C recorded by ${telemetry.sensorId}`,
-        userId: user.id,
-        userName: `Sensor ${telemetry.sensorId || 'GENERIC'} (${user.name})`,
-        userRole: user.role,
-      });
-    }
+    const updated = await dbService.appendTemperatureReading(id, telemetry as any, telemetry.isBreach ? {
+      orderId: id,
+      actionDescription: `TEMPERATURE_BREACH_ALERT: ${telemetry.tempCelsius}°C recorded by ${telemetry.sensorId}`,
+      userId: user.id,
+      userName: user.name,
+      userRole: user.role,
+      deviceId: 'SERVER',
+    } : undefined);
 
     res.json(updated);
   } catch (err: any) {
@@ -1362,203 +1483,35 @@ app.get('/api/audit-logs', requireRole('ADMIN', 'DISPATCHER'), async (req: Authe
 // ==========================================
 // DETERMINISTIC OFFLINE QUEUE SYNC ENDPOINT (/api/v1/sync, /api/sync, /api/sync-offline)
 // ==========================================
-app.post(['/api/v1/sync', '/api/sync', '/api/sync-offline'], requireAuth, async (req: AuthenticatedRequest, res) => {
-  try {
-    const user = req.user!;
-    const rawAction = req.body;
-    const parseResult = OfflineSyncItemSchema.safeParse(rawAction);
-    if (!parseResult.success) {
-      return res.status(400).json({
-        message: 'Invalid offline synchronization item payload.',
-        errors: parseResult.error.flatten(),
-      });
-    }
-
-    const action = parseResult.data;
-    const order = await dbService.getOrderById(action.orderId);
-    if (!order || !canAccessOrder(user, order)) {
-      return res.status(404).json({
-        results: [{ id: action.id, status: 'REJECTED_NOT_FOUND', message: `Order ${action.orderId} not found.` }],
-      });
-    }
-
-    const nowIso = new Date().toISOString();
-    const clientTime = action.clientRecordedAt || action.timestamp || nowIso;
-
-    // 1. Conflict Check: Stale Sequence Check (REJECTED_STALE)
-    const isStale =
-      (action.actionType === 'PICKUP' && ['IN_TRANSIT', 'DELIVERED', 'CANCELLED'].includes(order.status)) ||
-      (action.actionType === 'PRE_TRIP_CHECK' && order.status !== 'SCHEDULED');
-
-    if (isStale) {
-      await dbService.createAuditLog({
-        orderId: order.id,
-        previousState: order.status,
-        newState: order.status,
-        conflictResolution: 'REJECTED_STALE',
-        actionDescription: `STALE_OFFLINE_ACTION_REJECTED: ${action.actionType} recorded at ${clientTime}`,
-        userId: user.id,
-        userName: `${user.name} (Offline Queue)`,
-        userRole: user.role,
-        deviceId: action.deviceId || 'MOB-DRIVER-OFFLINE',
-        gpsLatitude: action.gpsLatitude || 50.1109,
-        gpsLongitude: action.gpsLongitude || 8.6821,
-        offlineSynced: true,
-        syncedAt: nowIso,
-        createdAt: clientTime,
-      });
-
-      return res.status(200).json({
-        results: [
-          {
-            id: action.id,
-            status: 'REJECTED_STALE',
-            serverCurrentStatus: order.status,
-            message: `Aktion ${action.actionType} verworfen: Sendungsstatus am Server ist bereits ${order.status}.`,
-          },
-        ],
-      });
-    }
-
-    // 2. Conflict Check: Concurrent Different Driver Collision (QUARANTINED_UNSYNCED)
-    if (order.driverId && order.driverId !== user.id && user.role === 'DRIVER') {
-      order.status = 'QUARANTINED_UNSYNCED';
-      order.quarantineReason = `Driver collision: Device ${action.deviceId || 'unknown'} uploaded action while order is claimed by ${order.driverName || order.driverId}.`;
-      order.updatedAt = nowIso;
-      await dbService.updateOrder(order.id, order);
-
-      await dbService.createAuditLog({
-        orderId: order.id,
-        previousState: order.status,
-        newState: 'QUARANTINED_UNSYNCED',
-        conflictResolution: 'SERVER_WINS',
-        actionDescription: `QUARANTINE_TRIGGERED: Driver device mismatch during sync`,
-        userId: user.id,
-        userName: user.name,
-        userRole: user.role,
-        deviceId: action.deviceId || 'MOB-DRIVER-OFFLINE',
-        gpsLatitude: action.gpsLatitude || 50.1109,
-        gpsLongitude: action.gpsLongitude || 8.6821,
-        offlineSynced: true,
-        syncedAt: nowIso,
-        createdAt: clientTime,
-      });
-
-      return res.status(200).json({
-        results: [
-          {
-            id: action.id,
-            status: 'QUARANTINED_UNSYNCED',
-            message: 'Konflikt erkannt: Sendung wurde zur Leitstand-Klärung in Quarantäne verschoben.',
-          },
-        ],
-      });
-    }
-
-    // 3. Append-Only Chain of Custody Record (Never overwrites existing records)
-    if (!order.chainOfCustodyLogs) order.chainOfCustodyLogs = [];
-    order.chainOfCustodyLogs.push({
-      id: `COC-${Date.now()}`,
-      orderId: order.id,
-      eventType: action.actionType.includes('DELIVER') ? 'DELIVERY_SIGNATURE' : 'PICKUP_SIGNATURE',
-      authTier: 'TIER_1_REGISTERED_USER_PIN',
-      staffName: (action.payload?.signatoryName as string) || 'Offline Signatory',
-      staffTitle: (action.payload?.signatoryRole as string) || 'Staff',
-      signatureBase64: (action.payload?.signatureDataUrl as string) || (action.payload?.signatureBase64 as string) || '',
-      cryptoSignature: action.cryptoSignature || undefined,
-      pinCodeVerified: true,
-      scannedBarcodes: order.barcodeList || [],
-      timestamp: clientTime,
-      clientRecordedAt: clientTime,
-      serverIngestedAt: nowIso,
-      gpsLatitude: action.gpsLatitude || 50.1109,
-      gpsLongitude: action.gpsLongitude || 8.6821,
-      gpsAccuracyMeters: 5,
-      deviceId: action.deviceId || 'MOB-DRIVER-OFFLINE',
-    });
-
-    // 4. Clean State Transition (SERVER_WINS)
-    const targetStatus = action.actionType === 'PICKUP' ? 'PICKED_UP' : action.actionType === 'DELIVER' ? 'DELIVERED' : order.status;
-    order.status = targetStatus;
-    order.updatedAt = nowIso;
-    await dbService.updateOrder(order.id, order);
-
-    await dbService.createAuditLog({
-      orderId: order.id,
-      previousState: order.status,
-      newState: targetStatus,
-      conflictResolution: 'SERVER_WINS',
-      actionDescription: `Synced offline driver action (${action.actionType}) recorded at ${clientTime}.`,
-      userId: user.id,
-      userName: `${user.name} (Offline Sync)`,
-      userRole: user.role,
-      deviceId: action.deviceId || 'MOB-DRIVER-OFFLINE',
-      gpsLatitude: action.gpsLatitude || 50.1109,
-      gpsLongitude: action.gpsLongitude || 8.6821,
-      offlineSynced: true,
-      syncedAt: nowIso,
-      createdAt: clientTime,
-    });
-
-    res.json({
-      success: true,
-      results: [{ id: action.id, status: 'SYNCED', newStatus: targetStatus }],
-    });
-  } catch (err: any) {
-    res.status(500).json({ message: `Sync error: ${err.message}` });
-  }
+app.post(['/api/v1/sync', '/api/sync', '/api/sync-offline'], requireAuth, (_req: AuthenticatedRequest, res) => {
+  return res.status(410).json({
+    message: 'Offline custody replay is disabled. Browser-supplied events are not accepted as verified shipment evidence.',
+    code: 'OFFLINE_CUSTODY_REPLAY_DISABLED',
+  });
 });
 
-// CEO Email Forwarding Configuration (ADMIN Only)
-let ceoEmailForwardingConfig = {
-  ceoEmail: 'dispatch@medigo-hessen.de',
-  ceoName: 'Katrin Weber (CEO & Dispatch Director)',
-  ccAccountingEmail: 'buchhaltung@medigo-hessen.de',
-  autoForwardCompletedOrders: true,
-  autoForwardInvoices: true,
-  attachTelemetryPdf: true,
-  attachChainOfCustodyPdf: true,
-  forwardingMode: 'INSTANT',
-  lastUpdated: new Date().toISOString(),
-};
-
-app.get('/api/ceo/email-forwarding', requireRole('ADMIN'), (req: AuthenticatedRequest, res) => {
-  res.json(ceoEmailForwardingConfig);
-});
-
-app.post('/api/ceo/email-forwarding', requireRole('ADMIN'), (req: AuthenticatedRequest, res) => {
-  const parseResult = CeoEmailForwardingSchema.safeParse(req.body);
-  if (!parseResult.success) {
-    return res.status(400).json({
-      message: 'Validation failed for email forwarding configuration payload.',
-      errors: parseResult.error.flatten(),
-    });
-  }
-
-  ceoEmailForwardingConfig = {
-    ...ceoEmailForwardingConfig,
-    ...parseResult.data,
-    lastUpdated: new Date().toISOString(),
-  };
-  res.json({ message: 'CEO Email forwarding rules updated', config: ceoEmailForwardingConfig });
-});
-
-app.post('/api/ceo/email-forwarding/test-send', requireRole('ADMIN'), (req: AuthenticatedRequest, res) => {
-  const parseResult = CeoTestSendSchema.safeParse(req.body);
-  if (!parseResult.success) {
-    return res.status(400).json({
-      message: 'Validation failed for test send payload.',
-      errors: parseResult.error.flatten(),
-    });
-  }
-
-  const { targetEmail } = parseResult.data;
-  const recipient = targetEmail || ceoEmailForwardingConfig.ceoEmail;
+// Email delivery is not configured. Do not create mock SMTP responses or in-memory delivery logs.
+app.get('/api/ceo/email-forwarding', requireRole('ADMIN'), (_req: AuthenticatedRequest, res) => {
   res.json({
-    success: true,
-    message: `Test email dispatch verified for ${recipient}`,
-    smtpResponse: '250 2.0.0 OK Message accepted for delivery',
-    sentAt: new Date().toISOString(),
+    configured: false,
+    provider: null,
+    autoForwardCompletedOrders: false,
+    autoForwardInvoices: false,
+    message: 'Email delivery is not configured. No notification emails are sent by MediGo.',
+  });
+});
+
+app.post('/api/ceo/email-forwarding', requireRole('ADMIN'), (_req: AuthenticatedRequest, res) => {
+  return res.status(503).json({
+    code: 'EMAIL_PROVIDER_NOT_CONFIGURED',
+    message: 'Email settings cannot be activated until a real mail provider and durable delivery records are implemented.',
+  });
+});
+
+app.post('/api/ceo/email-forwarding/test-send', requireRole('ADMIN'), (_req: AuthenticatedRequest, res) => {
+  return res.status(503).json({
+    code: 'EMAIL_PROVIDER_NOT_CONFIGURED',
+    message: 'No test email was sent. Configure and verify a mail provider before using email notifications.',
   });
 });
 
