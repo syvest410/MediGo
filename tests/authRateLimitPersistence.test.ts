@@ -31,15 +31,17 @@ describe('production login rate-limit persistence', () => {
 
   it('does not silently retain failed-login increments only in memory', async () => {
     const dbService = {
-      getLoginAttempt: vi.fn().mockResolvedValue(null),
-      upsertLoginAttempt: vi.fn().mockRejectedValue(new Error('write unavailable')),
+      getLoginAttempt: vi.fn(),
+      upsertLoginAttempt: vi.fn(),
       clearLoginAttempt: vi.fn(),
+      recordLoginFailure: vi.fn().mockRejectedValue(new Error('write unavailable')),
     };
     const auth = await loadProductionAuth(dbService);
 
     await expect(auth.recordFailedLogin('person@example.test', '203.0.113.10'))
       .rejects.toThrow('write unavailable');
-    expect(dbService.upsertLoginAttempt).toHaveBeenCalledTimes(1);
+    expect(dbService.recordLoginFailure).toHaveBeenCalledTimes(1);
+    expect(dbService.upsertLoginAttempt).not.toHaveBeenCalled();
   });
 
   it('uses atomic database increments for production login attempts', async () => {
