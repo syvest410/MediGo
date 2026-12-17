@@ -339,6 +339,68 @@ describe('Phase 2 Authorization & IDOR Security Test Suite', () => {
     });
   });
 
+  describe('Privileged account administration boundary', () => {
+    it('DISPATCHER cannot create ADMIN or DISPATCHER accounts', async () => {
+      for (const role of ['ADMIN', 'DISPATCHER'] as const) {
+        const res = await request(app)
+          .post('/api/users')
+          .set('Authorization', `Bearer ${dispatcherToken}`)
+          .send({
+            email: `dispatcher-created-${role.toLowerCase()}-${timestamp}@medigo.test`,
+            password: 'PrivilegedAccountPass2026!Secure',
+            name: `Attempted ${role}`,
+            role,
+            facilityType: 'HQ',
+          });
+
+        expect(res.status).toBe(403);
+        expect(res.body.code).toBe('PRIVILEGED_ACCOUNT_ADMIN_ONLY');
+      }
+    });
+
+    it('DISPATCHER cannot change or deactivate an ADMIN account', async () => {
+      const patchRes = await request(app)
+        .patch(`/api/users/${adminUser.id}`)
+        .set('Authorization', `Bearer ${dispatcherToken}`)
+        .send({ active: false, name: 'Dispatcher changed admin' });
+      expect(patchRes.status).toBe(403);
+      expect(patchRes.body.code).toBe('PRIVILEGED_ACCOUNT_ADMIN_ONLY');
+
+      const putRes = await request(app)
+        .put(`/api/users/${adminUser.id}`)
+        .set('Authorization', `Bearer ${dispatcherToken}`)
+        .send({ active: false });
+      expect(putRes.status).toBe(403);
+      expect(putRes.body.code).toBe('PRIVILEGED_ACCOUNT_ADMIN_ONLY');
+    });
+
+    it('DISPATCHER cannot delete an ADMIN account', async () => {
+      const res = await request(app)
+        .delete(`/api/users/${adminUser.id}`)
+        .set('Authorization', `Bearer ${dispatcherToken}`);
+
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('PRIVILEGED_ACCOUNT_ADMIN_ONLY');
+      expect(await dbService.getUserById(adminUser.id)).not.toBeNull();
+    });
+
+    it('DISPATCHER can still create a standard operational account', async () => {
+      const res = await request(app)
+        .post('/api/users')
+        .set('Authorization', `Bearer ${dispatcherToken}`)
+        .send({
+          email: `dispatcher-created-driver-${timestamp}@medigo.test`,
+          password: 'OperationalAccountPass2026!Secure',
+          name: 'Dispatcher Created Driver',
+          role: 'DRIVER',
+          facilityType: 'COURIER',
+        });
+
+      expect(res.status).toBe(201);
+      expect(res.body.user.role).toBe('DRIVER');
+    });
+  });
+
   // =========================================================================
   // TASK 3: Order Authorization & IDOR Tests
   // =========================================================================
