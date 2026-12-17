@@ -21,11 +21,11 @@ export const LegalFooter: React.FC<LegalFooterProps> = ({ onNavigate, isNightShi
         {/* Brand & Regulatory Transport standard note */}
         <div className="flex flex-col sm:flex-row items-center gap-2 text-center sm:text-left">
           <span className="font-semibold text-slate-800 dark:text-slate-200">
-            {companyConfig.brandName} • Medizinische Kurierlogistik Hessen
+            {companyConfig.brandName} • Geplanter B2B-Pilot Wiesbaden
           </span>
           <span className="hidden sm:inline text-slate-400 dark:text-slate-600">|</span>
           <span className="text-slate-500 dark:text-slate-400">
-            Transport nach ADR / UN 3373 (Verpackungsanweisung P650)
+            Vorbereitungsphase – noch keine Probenaufträge
           </span>
         </div>
 

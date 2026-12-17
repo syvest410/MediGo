@@ -27,7 +27,6 @@ import {
   Database 
 } from 'lucide-react';
 import { Role, User } from '../types';
-import { offlineQueue } from '../lib/offlineQueue';
 import { useLanguage } from '../context/LanguageContext';
 import medigoLogoImg from '../assets/images/medigo_logo_1785514597465.jpg';
 
@@ -37,18 +36,15 @@ interface HeaderProps {
   currentUser: User | null;
   viewMode: 'DRIVER_MOBILE' | 'DISPATCH_DASHBOARD' | 'CLIENT_PORTAL' | 'LEGAL_COMPLIANCE' | 'PRISMA_SCHEMA' | 'SECURITY_AUDIT' | 'PATIENT_TRACKING';
   setViewMode: (mode: 'DRIVER_MOBILE' | 'DISPATCH_DASHBOARD' | 'CLIENT_PORTAL' | 'LEGAL_COMPLIANCE' | 'PRISMA_SCHEMA' | 'SECURITY_AUDIT' | 'PATIENT_TRACKING') => void;
-  isOffline: boolean;
-  setIsOffline: (offline: boolean) => void;
-  pendingCount: number;
   activeBreachesCount: number;
-  onManualSync: () => void;
   onOpenTempGuide?: () => void;
-  onOpenMobileInstall?: () => void;
   onOpenLoginPortal?: () => void;
   onOpenUserManagement?: () => void;
   dbStatus?: {
+    provider: 'supabase' | 'unavailable';
     supabaseConfigured: boolean;
     tablesCreated: boolean;
+    existingDataReviewed?: boolean;
     message?: string;
   };
   onLogout?: () => void;
@@ -62,13 +58,8 @@ export const Header: React.FC<HeaderProps> = ({
   currentUser,
   viewMode,
   setViewMode,
-  isOffline,
-  setIsOffline,
-  pendingCount,
   activeBreachesCount,
-  onManualSync,
   onOpenTempGuide,
-  onOpenMobileInstall,
   onOpenLoginPortal,
   onOpenUserManagement,
   dbStatus,
@@ -79,6 +70,10 @@ export const Header: React.FC<HeaderProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { language, toggleLanguage, t } = useLanguage();
   const isDe = language === 'de';
+
+  const databaseAvailable = dbStatus?.provider === 'supabase' && dbStatus.tablesCreated === true;
+  const dataReviewPending = databaseAvailable && dbStatus?.existingDataReviewed === false;
+  const databaseReady = databaseAvailable && !dataReviewPending;
 
   return (
     <header className={`border-b sticky top-0 z-40 transition-colors duration-300 select-none ${
@@ -111,13 +106,13 @@ export const Header: React.FC<HeaderProps> = ({
                 <span className={`text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded border uppercase tracking-wide truncate ${
                   isNightShift ? 'bg-red-950 text-red-200 border-red-700' : 'bg-red-100 text-red-700 border-red-200'
                 }`}>
-                  {isDe ? 'Wiesbaden Zentrale • Hessen' : 'Wiesbaden HQ • Hesse'}
+                  {isDe ? 'Geplanter Pilot • Wiesbaden' : 'Planned pilot • Wiesbaden'}
                 </span>
               </div>
               <p className={`text-[10px] sm:text-xs truncate ${isNightShift ? 'text-slate-400' : 'text-slate-500'}`}>
                 {isDe 
-                  ? 'UN 3373 Medizinische Logistik • Wiesbaden Hub & Hessen Express' 
-                  : 'UN 3373 Medical Logistics • Wiesbaden Hub & Hesse Express'}
+                  ? 'B2B-Pilot in Vorbereitung • Noch kein Transportbetrieb' 
+                  : 'B2B pilot in preparation • No transport service yet'}
               </p>
             </div>
           </div>
@@ -183,72 +178,28 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
             
-            {/* Download Mobile App */}
-            {onOpenMobileInstall && (
-              <button
-                onClick={onOpenMobileInstall}
-                className="bg-emerald-950 hover:bg-emerald-900 text-emerald-300 border border-emerald-700 px-2.5 py-1.5 rounded-lg flex items-center space-x-1 text-xs font-semibold transition-all shadow-sm min-h-[36px]"
-                title={isDe ? 'Mobile App für Android & iOS installieren' : 'Install Mobile App on Android or iOS'}
-              >
-                <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
-                <span>{isDe ? 'App laden' : 'Get App'}</span>
-              </button>
-            )}
-
-            {/* Offline Simulation Button */}
-            <button
-              onClick={() => {
-                const nextState = !isOffline;
-                setIsOffline(nextState);
-                offlineQueue.setForceOffline(nextState);
-              }}
-              className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-all min-h-[36px] ${
-                isOffline
-                  ? 'bg-amber-950/90 border-amber-600 text-amber-200 shadow-sm'
-                  : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
-              }`}
-            >
-              {isOffline ? (
-                <>
-                  <WifiOff className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
-                  <span>{isDe ? 'Keller-Modus (Offline)' : 'Basement Mode (Offline)'}</span>
-                </>
-              ) : (
-                <>
-                  <Wifi className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>{isDe ? 'Online' : 'Online Coverage'}</span>
-                </>
-              )}
-            </button>
-
             {/* Database Status Indicator (ADMIN / DISPATCHER Only) */}
             {dbStatus && (currentUser?.role === 'ADMIN' || currentUser?.role === 'DISPATCHER') && (
               <button
                 onClick={onOpenUserManagement}
                 className={`hidden xl:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg border text-xs min-h-[36px] font-mono transition-all ${
-                  dbStatus.tablesCreated
+                  databaseReady
                     ? 'bg-emerald-950/80 hover:bg-emerald-900/80 border-emerald-700 text-emerald-300'
-                    : dbStatus.supabaseConfigured
-                    ? 'bg-amber-950/80 hover:bg-amber-900/80 border-amber-700 text-amber-300 animate-pulse'
-                    : 'bg-slate-800/80 hover:bg-slate-750 border-slate-700 text-slate-300'
+                    : dataReviewPending
+                      ? 'bg-amber-950/80 hover:bg-amber-900/80 border-amber-700 text-amber-300'
+                      : 'bg-rose-950/80 hover:bg-rose-900/80 border-rose-700 text-rose-300'
                 }`}
                 title={
-                  dbStatus.tablesCreated
-                    ? (isDe ? 'PostgreSQL verbunden & Tabellen aktiv.' : 'PostgreSQL connected & tables active.')
-                    : dbStatus.supabaseConfigured
-                    ? (isDe ? 'PostgreSQL verbunden, Tabellen fehlen.' : 'Supabase connected, tables pending.')
-                    : (isDe ? 'Lokale Speicherung aktiv.' : 'Local server storage active.')
+                  databaseReady
+                    ? (isDe ? 'Dauerhafte Datenbank und Datenprüfung verfügbar.' : 'Durable database and existing-data review are available.')
+                    : dataReviewPending
+                      ? (isDe ? 'Datenprüfung erforderlich: Benutzer, Einrichtungen und Aufträge sind gesperrt.' : 'Existing-data review required: users, facilities and shipments are hidden.')
+                      : (isDe ? 'Keine dauerhafte Serverdatenbank verfügbar.' : 'Durable server database unavailable.')
                 }
               >
-                <Database className={`w-3.5 h-3.5 ${
-                  dbStatus.tablesCreated ? 'text-emerald-400' : dbStatus.supabaseConfigured ? 'text-amber-400' : 'text-cyan-400'
-                }`} />
+                <Database className={`w-3.5 h-3.5 ${databaseReady ? 'text-emerald-400' : dataReviewPending ? 'text-amber-400' : 'text-rose-400'}`} />
                 <span className="text-[11px] font-bold">
-                  {dbStatus.tablesCreated
-                    ? 'PostgreSQL DB'
-                    : dbStatus.supabaseConfigured
-                    ? 'DB (Run SQL)'
-                    : 'Server DB'}
+                  {databaseReady ? 'PostgreSQL DB' : dataReviewPending ? (isDe ? 'Daten prüfen' : 'Review data') : 'DB unavailable'}
                 </span>
               </button>
             )}
@@ -258,10 +209,10 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 onClick={onOpenUserManagement}
                 className="bg-cyan-950 hover:bg-cyan-900 border border-cyan-700 text-cyan-300 font-bold px-3 py-1.5 rounded-lg flex items-center space-x-1.5 text-xs transition-all shadow-md min-h-[36px]"
-                title={isDe ? 'Benutzer & Verträge verwalten' : 'Admin User & Contract Management'}
+                title={isDe ? 'Benutzer und Einrichtungen verwalten' : 'Manage users and facilities'}
               >
                 <Users className="w-3.5 h-3.5 text-cyan-400" />
-                <span>{isDe ? 'Benutzer & Verträge' : 'Users & Contracts'}</span>
+                <span>{isDe ? 'Benutzer & Einrichtungen' : 'Users & Facilities'}</span>
               </button>
             )}
 
@@ -270,10 +221,10 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 onClick={onOpenLoginPortal}
                 className="bg-amber-500/20 hover:bg-amber-500/30 border border-amber-600/60 text-amber-300 font-bold px-3 py-1.5 rounded-lg flex items-center space-x-1.5 text-xs transition-all shadow-md min-h-[36px]"
-                title={isDe ? 'Rolle wechseln' : 'Switch active role account'}
+                title={isDe ? 'Sitzungsinformationen' : 'Session information'}
               >
                 <Key className="w-3.5 h-3.5 text-amber-400" />
-                <span>{isDe ? 'Rolle wechseln' : 'Switch Role (CEO)'}</span>
+                <span>{isDe ? 'Sitzung' : 'Session'}</span>
               </button>
             )}
 
@@ -507,17 +458,7 @@ export const Header: React.FC<HeaderProps> = ({
                   <span>{isDe ? 'Daten-Schema' : 'Prisma Schema'}</span>
                 </button>
 
-                <button
-                  onClick={() => setViewMode('PATIENT_TRACKING')}
-                  className={`flex items-center space-x-1.5 text-xs font-bold px-3 py-1.5 rounded-lg transition-all min-h-[34px] ${
-                    viewMode === 'PATIENT_TRACKING'
-                      ? 'bg-red-600 text-white shadow-md'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-800'
-                  }`}
-                >
-                  <Search className="w-3.5 h-3.5 text-red-400" />
-                  <span>{isDe ? 'Patienten-Tracking' : 'Patient Tracking'}</span>
-                </button>
+
               </div>
             )}
           </div>
@@ -530,18 +471,6 @@ export const Header: React.FC<HeaderProps> = ({
                 <AlertTriangle className="w-3.5 h-3.5 text-rose-400" />
                 <span>{activeBreachesCount} {isDe ? 'Kühlketten-Alarm!' : 'Temp Breach!'}</span>
               </div>
-            )}
-
-            {/* Pending Queue Sync */}
-            {pendingCount > 0 && (
-              <button
-                onClick={onManualSync}
-                className="flex items-center space-x-1 bg-blue-900 border border-blue-600 text-blue-200 px-2 py-1 rounded-md hover:bg-blue-800 text-[11px] font-bold transition-all"
-                title={isDe ? 'Offline-Warteschlange synchronisieren' : 'Force sync offline queue'}
-              >
-                <RefreshCw className="w-3.5 h-3.5 animate-spin text-blue-300" />
-                <span>{pendingCount} {isDe ? 'Sync' : 'Sync'}</span>
-              </button>
             )}
 
             {onOpenTempGuide && (
@@ -731,28 +660,6 @@ export const Header: React.FC<HeaderProps> = ({
                 </button>
               )}
 
-              {/* Basement Mode Toggle */}
-              <button
-                onClick={() => {
-                  const nextState = !isOffline;
-                  setIsOffline(nextState);
-                  offlineQueue.setForceOffline(nextState);
-                }}
-                className={`w-full p-3 rounded-xl border font-bold flex items-center justify-between min-h-[44px] ${
-                  isOffline
-                    ? 'bg-amber-950 border-amber-600 text-amber-200'
-                    : 'bg-slate-900 border-slate-800 text-slate-300'
-                }`}
-              >
-                <div className="flex items-center space-x-2">
-                  {isOffline ? <WifiOff className="w-4 h-4 text-amber-400" /> : <Wifi className="w-4 h-4 text-emerald-400" />}
-                  <span>{isDe ? 'Keller-Modus (Offline-Simulation)' : 'Basement Mode (Offline Simulation)'}</span>
-                </div>
-                <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-slate-950">
-                  {isOffline ? 'OFFLINE' : 'ONLINE'}
-                </span>
-              </button>
-
               {/* Admin Users & Contracts Management */}
               {onOpenUserManagement && (currentUser?.role === 'ADMIN' || currentUser?.role === 'DISPATCHER') && (
                 <button
@@ -767,23 +674,6 @@ export const Header: React.FC<HeaderProps> = ({
                     <span>{isDe ? 'Benutzer & Vertragsnummern verwalten' : 'Manage Users & Contract Numbers'}</span>
                   </div>
                   <ChevronRight className="w-4 h-4 text-cyan-500" />
-                </button>
-              )}
-
-              {/* Mobile App PWA & Native Export */}
-              {onOpenMobileInstall && (
-                <button
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    onOpenMobileInstall();
-                  }}
-                  className="w-full bg-slate-900 border border-slate-800 text-emerald-300 p-3 rounded-xl font-bold flex items-center justify-between min-h-[44px]"
-                >
-                  <div className="flex items-center space-x-2">
-                    <Smartphone className="w-4 h-4 text-emerald-400" />
-                    <span>{isDe ? 'App herunterladen / PWA Anleitung' : 'Download App / Store APK Guide'}</span>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-slate-500" />
                 </button>
               )}
 

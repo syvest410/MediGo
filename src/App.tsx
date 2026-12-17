@@ -21,7 +21,6 @@ import { ClientPortal } from './components/ClientPortal/ClientPortal';
 import { LegalComplianceCenter } from './components/Compliance/LegalComplianceCenter';
 import { PatientTrackingView } from './components/PatientPortal/PatientTrackingView';
 import { TemperatureSensorGuideModal } from './components/TemperatureSensorGuideModal';
-import { MobileInstallGuideModal } from './components/MobileInstallGuideModal';
 import { LoginPortalModal } from './components/Auth/LoginPortalModal';
 import { HomePageLanding } from './components/Auth/HomePageLanding';
 import { UnauthorizedShield } from './components/Security/UnauthorizedShield';
@@ -36,12 +35,9 @@ import { NotFoundView } from './components/NotFoundView';
 import { useAuth } from './context/AuthContext';
 import { useLanguage } from './context/LanguageContext';
 
-import { Order, Role, OrderStatus, TemperatureTelemetry, User } from './types';
-import { INITIAL_ORDERS, INITIAL_USERS } from './lib/db';
+import { Order, Role, OrderStatus, User } from './types';
 import { offlineQueue } from './lib/offlineQueue';
 import { apiFetch, parseJsonSafe } from './lib/apiFetch';
-import { tempSimulator } from './lib/temperatureSimulator';
-import { emailForwardingStore } from './lib/emailForwardingStore';
 
 // Skip to Content accessible link
 const SkipToContent: React.FC<{ isDe: boolean }> = ({ isDe }) => (
@@ -58,19 +54,18 @@ export default function App() {
   const isDe = language === 'de';
 
   const { currentUser: authUser, token, isAuthenticated, logout, dbStatus, refreshDbStatus } = useAuth();
-  const [orders, setOrders] = useState<Order[]>(INITIAL_ORDERS);
-  const [users, setUsers] = useState<User[]>(INITIAL_USERS);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [users, setUsers] = useState<User[]>([]);
   const [activeRole, setActiveRole] = useState<Role>('DRIVER');
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [viewMode, setViewMode] = useState<'DRIVER_MOBILE' | 'DISPATCH_DASHBOARD' | 'CLIENT_PORTAL' | 'LEGAL_COMPLIANCE' | 'PRISMA_SCHEMA' | 'SECURITY_AUDIT' | 'PATIENT_TRACKING'>('DRIVER_MOBILE');
   const [dashboardTab, setDashboardTab] = useState<'ORDERS' | 'MAP' | 'TARIFF_HOLIDAYS' | 'OPERATIONAL_MODES' | 'VACATION' | 'TELEMETRY' | 'AUDIT' | 'EXPORTS' | 'EMAIL_FORWARDING'>('ORDERS');
   
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(orders[0] || null);
-  const [isOffline, setIsOffline] = useState<boolean>(offlineQueue.isForceOffline());
+  const [isOffline, setIsOffline] = useState<boolean>(() => typeof navigator !== 'undefined' && !navigator.onLine);
   const [pendingCount, setPendingCount] = useState<number>(offlineQueue.getPendingCount());
   const [activeBreachesCount, setActiveBreachesCount] = useState<number>(0);
   const [isTempGuideOpen, setIsTempGuideOpen] = useState<boolean>(false);
-  const [isMobileInstallOpen, setIsMobileInstallOpen] = useState<boolean>(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(false);
   const [isUserManagementOpen, setIsUserManagementOpen] = useState<boolean>(false);
   const [isSecurityModalOpen, setIsSecurityModalOpen] = useState<boolean>(false);
@@ -106,7 +101,7 @@ export default function App() {
     if (authUser) {
       setCurrentUser(authUser);
       setActiveRole(authUser.role);
-      if (authUser.role === 'CLIENT_CLINIC') {
+      if (authUser.role === 'CLIENT_CLINIC' || authUser.role === 'LAB_STAFF' || authUser.role === 'ORG_STAFF') {
         setViewMode('CLIENT_PORTAL');
       } else if (authUser.role === 'DRIVER') {
         setViewMode('DRIVER_MOBILE');
@@ -125,31 +120,22 @@ export default function App() {
     setIsNightShift(prev => !prev);
   };
 
-  // Sync offline queue listener
+  // Observe actual browser connectivity; offline simulation and custody replay are disabled.
   useEffect(() => {
-    const unsubscribe = offlineQueue.subscribe(() => {
-      setPendingCount(offlineQueue.getPendingCount());
-      setIsOffline(offlineQueue.isForceOffline());
-    });
-    return () => unsubscribe();
+    const updateNetworkStatus = () => setIsOffline(typeof navigator !== 'undefined' && !navigator.onLine);
+    window.addEventListener('online', updateNetworkStatus);
+    window.addEventListener('offline', updateNetworkStatus);
+    return () => {
+      window.removeEventListener('online', updateNetworkStatus);
+      window.removeEventListener('offline', updateNetworkStatus);
+    };
   }, []);
 
-  // Temperature Simulation Listener
+  // Keep the count of legacy browser-stored entries for explicit operator review only.
   useEffect(() => {
-    tempSimulator.startSimulation(orders, (newTelemetry: TemperatureTelemetry) => {
-      setOrders(prevOrders => {
-        return prevOrders.map(ord => {
-          if (ord.id === newTelemetry.orderId) {
-            const updatedLogs = [newTelemetry, ...ord.telemetryLogs.slice(0, 49)];
-            return { ...ord, telemetryLogs: updatedLogs };
-          }
-          return ord;
-        });
-      });
-    });
-
-    return () => tempSimulator.stopSimulation();
-  }, [orders]);
+    const unsubscribe = offlineQueue.subscribe(() => setPendingCount(offlineQueue.getPendingCount()));
+    return () => unsubscribe();
+  }, []);
 
   // Recalculate active breaches count
   useEffect(() => {
@@ -167,13 +153,15 @@ export default function App() {
       const res = await apiFetch('/api/orders');
       if (res.ok) {
         const data = await parseJsonSafe<Order[]>(res);
-        if (Array.isArray(data) && data.length > 0) {
+        if (Array.isArray(data)) {
           setOrders(data);
-          setSelectedOrder(prev => (prev ? data.find(o => o.id === prev.id) || data[0] : data[0]));
+          setSelectedOrder(prev => (prev ? data.find(o => o.id === prev.id) || data[0] || null : data[0] || null));
         }
       }
     } catch (err) {
-      console.log('Using local client database:', err);
+      console.error('Unable to load operational orders from the server:', err);
+      setOrders([]);
+      setSelectedOrder(null);
     }
   }, []);
 
@@ -189,22 +177,10 @@ export default function App() {
     targetStatus: OrderStatus,
     context?: any
   ) => {
-    const coords = { lat: 52.5200, lng: 13.4050 };
-
-    // If device is offline (e.g. basement level -2), queue offline
+    // Operational custody events must not be queued in browser storage or replayed later.
+    // Require a live server connection so identity, timestamps and evidence are verified server-side.
     if (isOffline || !navigator.onLine) {
-      offlineQueue.enqueueAction(orderId, targetStatus as any, { targetStatus, ...context }, coords);
-      
-      // Update local React UI state optimistically
-      setOrders(prev => prev.map(o => {
-        if (o.id === orderId) {
-          const updated = { ...o, status: targetStatus, updatedAt: new Date().toISOString() };
-          if (context?.preTripCheck) updated.preTripCheck = context.preTripCheck;
-          if (context?.chainOfCustody) updated.chainOfCustodyLogs.push(context.chainOfCustody);
-          return updated;
-        }
-        return o;
-      }));
+      alert('This custody action requires a live connection. No status or custody record was changed.');
       return;
     }
 
@@ -215,11 +191,9 @@ export default function App() {
         body: JSON.stringify({
           targetStatus,
           context,
-          userId: currentUser?.id || 'USR-DRIVER-01',
-          userName: currentUser?.name || 'Hans Schmidt',
+          userId: currentUser.id,
+          userName: currentUser.name,
           userRole: activeRole,
-          deviceId: 'MOB-DRIVER-104',
-          coords
         })
       });
 
@@ -227,9 +201,6 @@ export default function App() {
         const data = await parseJsonSafe(res);
         if (data?.order) {
           setOrders(prev => prev.map(o => o.id === orderId ? data.order : o));
-          if (targetStatus === 'DELIVERED') {
-            emailForwardingStore.triggerOrderCompletedForwarding(data.order);
-          }
         }
       } else {
         const errData = await parseJsonSafe(res);
@@ -237,18 +208,7 @@ export default function App() {
         alert(`Transition rejected under UN 3373 rules:\n${errMessage}`);
       }
     } catch (e) {
-      // Fallback offline queue on network drop
-      offlineQueue.enqueueAction(orderId, targetStatus as any, { targetStatus, ...context }, coords);
-      setOrders(prev => prev.map(o => {
-        if (o.id === orderId) {
-          const updated = { ...o, status: targetStatus };
-          if (targetStatus === 'DELIVERED') {
-            emailForwardingStore.triggerOrderCompletedForwarding(updated);
-          }
-          return updated;
-        }
-        return o;
-      }));
+      alert('The server could not confirm this custody action. The order was not changed locally. Please reconnect and retry.');
     }
   };
 
@@ -272,10 +232,12 @@ export default function App() {
     }
   };
 
-  // Manual Sync
-  const handleManualSync = async () => {
-    await offlineQueue.syncQueue();
-    fetchOrders();
+  // Legacy browser queue entries are never uploaded. Clear only after the owner has reviewed them.
+  const handleClearLegacyQueue = () => {
+    const message = isDe
+      ? 'Die alten lokalen Warteschlangen-Einträge auf diesem Gerät endgültig löschen? Es wird nichts an den Server übertragen.'
+      : 'Permanently clear the old local queue entries on this device? Nothing will be uploaded to the server.';
+    if (window.confirm(message)) offlineQueue.clearQueue();
   };
 
   // Handle Driver Claiming an Open Order
@@ -296,23 +258,7 @@ export default function App() {
       console.warn('Network error while claiming order:', err);
     }
 
-    setOrders(prev => prev.map(o => {
-      if (o.id === orderId) {
-        return {
-          ...o,
-          driverId: currentUser?.id || 'USR-DRIVER-01',
-          driverName: currentUser?.name || 'Hans Schmidt (CEO/Driver)',
-          vehicleRegNumber: currentUser?.vehicleRegNumber || 'F-MG 7741',
-          updatedAt: new Date().toISOString()
-        };
-      }
-      return o;
-    }));
-  };
-
-  const handleSimulateSpike = (order: Order) => {
-    const spikeTemp = order.transportType === 'REFRIGERATED_2_8C' ? 14.2 : 31.0;
-    tempSimulator.triggerManualTempSpike(order, spikeTemp);
+    alert('The server did not confirm the order claim. No local assignment was made. Please retry when connected.');
   };
 
   // Public legal & functional route dispatch (reachable without login)
@@ -379,14 +325,9 @@ export default function App() {
           onLogin={(user, initialViewMode) => {
             if (initialViewMode) setViewMode(initialViewMode);
           }}
-          onOpenMobileInstall={() => setIsMobileInstallOpen(true)}
-          isNightShift={isNightShift}
+            isNightShift={isNightShift}
           onToggleNightShift={handleToggleNightShift}
           onNavigate={navigateTo}
-        />
-        <MobileInstallGuideModal
-          isOpen={isMobileInstallOpen}
-          onClose={() => setIsMobileInstallOpen(false)}
         />
       </>
     );
@@ -412,13 +353,8 @@ export default function App() {
         currentUser={currentUser}
         viewMode={viewMode}
         setViewMode={setViewMode}
-        isOffline={isOffline}
-        setIsOffline={setIsOffline}
-        pendingCount={pendingCount}
         activeBreachesCount={activeBreachesCount}
-        onManualSync={handleManualSync}
         onOpenTempGuide={() => setIsTempGuideOpen(true)}
-        onOpenMobileInstall={() => setIsMobileInstallOpen(true)}
         onOpenLoginPortal={() => setIsLoginModalOpen(true)}
         onOpenUserManagement={() => {
           setIsUserManagementOpen(true);
@@ -435,7 +371,7 @@ export default function App() {
       <OfflineBanner
         isOffline={isOffline}
         pendingCount={pendingCount}
-        onSyncNow={handleManualSync}
+        onClearLegacyQueue={handleClearLegacyQueue}
       />
 
       {/* Main Body Layout */}
@@ -464,7 +400,7 @@ export default function App() {
         )}
 
         {/* VIEW MODE 1: CLIENT CLINIC PORTAL */}
-        {viewMode === 'CLIENT_PORTAL' && (currentUser?.role === 'CLIENT_CLINIC' || currentUser?.role === 'DISPATCHER' || currentUser?.role === 'ADMIN') && (
+        {viewMode === 'CLIENT_PORTAL' && (currentUser?.role === 'CLIENT_CLINIC' || currentUser?.role === 'LAB_STAFF' || currentUser?.role === 'ORG_STAFF' || currentUser?.role === 'DISPATCHER' || currentUser?.role === 'ADMIN') && (
           <ClientPortal
             orders={orders}
             onCreateOrder={handleCreateOrder}
@@ -650,10 +586,7 @@ export default function App() {
             )}
 
             {dashboardTab === 'TELEMETRY' && (
-              <TemperatureAlertsPanel
-                orders={orders}
-                onSimulateSpike={handleSimulateSpike}
-              />
+              <TemperatureAlertsPanel orders={orders} />
             )}
 
             {dashboardTab === 'AUDIT' && (
@@ -709,15 +642,6 @@ export default function App() {
       <TemperatureSensorGuideModal
         isOpen={isTempGuideOpen}
         onClose={() => setIsTempGuideOpen(false)}
-        onTriggerDemoSpike={() => {
-          if (orders[0]) handleSimulateSpike(orders[0]);
-        }}
-      />
-
-      {/* Mobile App PWA & Native APK/iOS Download Guide Modal */}
-      <MobileInstallGuideModal
-        isOpen={isMobileInstallOpen}
-        onClose={() => setIsMobileInstallOpen(false)}
       />
 
       {/* Login Portal & Credentials Sharing Modal */}

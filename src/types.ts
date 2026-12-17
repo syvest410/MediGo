@@ -202,10 +202,10 @@ export interface ChainOfCustody {
   timestamp: string;
   clientRecordedAt?: string;
   serverIngestedAt?: string;
-  gpsLatitude: number;
-  gpsLongitude: number;
-  gpsAccuracyMeters: number;
-  deviceId: string;
+  gpsLatitude?: number;
+  gpsLongitude?: number;
+  gpsAccuracyMeters?: number;
+  deviceId?: string;
 }
 
 export interface TemperatureTelemetry {
@@ -233,8 +233,8 @@ export interface AuditLog {
   userName: string;
   userRole: Role;
   deviceId: string;
-  gpsLatitude: number;
-  gpsLongitude: number;
+  gpsLatitude?: number;
+  gpsLongitude?: number;
   offlineSynced: boolean;
   syncedAt?: string;
   createdAt: string;
@@ -327,13 +327,26 @@ export interface Order {
 
 export type GermanFederalState = 'HE' | 'BY' | 'NW' | 'BW' | 'BE' | 'NI' | 'ALL_MIX';
 
+export type VatTreatment = 'UNCONFIRMED' | 'STANDARD_19' | 'KLEINUNTERNEHMER';
+
 export interface BaseTariffSettings {
-  basePickupFeeEur: number;
-  ratePerKmEur: number;
-  expressEmergencySurchargeEur: number;
+  // Internal planning assumptions for a one-person Wiesbaden pilot.
+  // These are estimates, not supplier quotes or signed customer tariffs.
+  ownerHourlyCostEur: number;
+  vehicleCostPerKmEur: number;
+  monthlyFixedCostsEur: number;
+  plannedBillableJobsPerMonth: number;
+  consumablesPerJobEur: number;
+  temperatureControlCostPerJobEur: number;
+  extraBoxHandlingEur: number;
+  riskReservePercent: number;
+  targetGrossMarginPercent: number;
+  minimumNetPriceEur: number;
+  expressMarkupPercent: number;
   weekendMarkupPercent: number;
   holidayMarkupPercent: number;
   selectedState: GermanFederalState;
+  vatTreatment: VatTreatment;
 }
 
 export type OperationalMode = 'SOLO' | 'FLEET';
