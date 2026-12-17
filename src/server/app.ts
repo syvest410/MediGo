@@ -748,6 +748,35 @@ app.post('/api/organizations', requireAdmin, async (req: AuthenticatedRequest, r
   }
 });
 
+// Dispatchers may manage standard operational accounts, but only an ADMIN
+// may create or modify ADMIN/DISPATCHER accounts. This protects the privilege
+// boundary because requireAdmin intentionally allows both roles for routine
+// administration tasks.
+async function restrictDispatcherFromPrivilegedAccounts(
+  req: AuthenticatedRequest,
+  res: express.Response,
+  next: express.NextFunction,
+) {
+  if (req.user?.role === 'ADMIN') return next();
+  if (req.user?.role !== 'DISPATCHER') {
+    return res.status(403).json({ message: 'Administrator privileges are required for this account.' });
+  }
+
+  try {
+    const target = await dbService.getUserById(req.params.id);
+    if (!target) return res.status(404).json({ message: 'User not found.' });
+    if (target.role === 'ADMIN' || target.role === 'DISPATCHER') {
+      return res.status(403).json({
+        message: 'Only an ADMIN may manage administrator or dispatcher accounts.',
+        code: 'PRIVILEGED_ACCOUNT_ADMIN_ONLY',
+      });
+    }
+    return next();
+  } catch {
+    return res.status(500).json({ message: 'The target account could not be verified.' });
+  }
+}
+
 // ==========================================
 // USER MANAGEMENT ENDPOINTS (Admin Only)
 // ==========================================
@@ -795,6 +824,13 @@ app.post('/api/users', requireAdmin, async (req: AuthenticatedRequest, res) => {
     }
     const payload = parseResult.data;
 
+    if (req.user?.role !== 'ADMIN' && (payload.role === 'ADMIN' || payload.role === 'DISPATCHER')) {
+      return res.status(403).json({
+        message: 'Only an ADMIN may create administrator or dispatcher accounts.',
+        code: 'PRIVILEGED_ACCOUNT_ADMIN_ONLY',
+      });
+    }
+
     if (['CLIENT_CLINIC', 'LAB_STAFF'].includes(payload.role) && (!payload.organizationId || !payload.contractNumber)) {
       return res.status(400).json({
         message: 'Select an existing active facility record and its real agreement reference before provisioning a clinic or laboratory account.',
@@ -821,7 +857,7 @@ app.post('/api/users', requireAdmin, async (req: AuthenticatedRequest, res) => {
 });
 
 // PATCH Update User (requireAdmin + Strict Schema)
-app.patch('/api/users/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+app.patch('/api/users/:id', requireAdmin, restrictDispatcherFromPrivilegedAccounts, async (req: AuthenticatedRequest, res) => {
   try {
     const { id } = req.params;
     const parseResult = UpdateUserSchema.safeParse(req.body);
@@ -856,7 +892,7 @@ app.patch('/api/users/:id', requireAdmin, async (req: AuthenticatedRequest, res)
 });
 
 // PUT Update User (Alias for PATCH / toggle status with requireAdmin + Strict Schema)
-app.put('/api/users/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+app.put('/api/users/:id', requireAdmin, restrictDispatcherFromPrivilegedAccounts, async (req: AuthenticatedRequest, res) => {
   try {
     const { id } = req.params;
     const parseResult = UpdateUserSchema.safeParse(req.body);
@@ -891,7 +927,7 @@ app.put('/api/users/:id', requireAdmin, async (req: AuthenticatedRequest, res) =
 });
 
 // DELETE User (requireAdmin)
-app.delete('/api/users/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+app.delete('/api/users/:id', requireAdmin, restrictDispatcherFromPrivilegedAccounts, async (req: AuthenticatedRequest, res) => {
   try {
     const { id } = req.params;
     const success = await dbService.deleteUser(id);
