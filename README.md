@@ -39,6 +39,12 @@ See [docs/COMPANY-LEGAL-PRIVACY-CHECKLIST.md](docs/COMPANY-LEGAL-PRIVACY-CHECKLI
 
 See [docs/PILOT-PRICING-ASSUMPTIONS.md](docs/PILOT-PRICING-ASSUMPTIONS.md) for the internal cost-plus formula, the illustrative Wiesbaden direct-run example, the assumptions that must be replaced with actual costs, and the published price references. This is not a customer tariff or a binding quote. VAT remains unconfirmed by default.
 
+## Recommended first commercial validation
+
+The current research does **not** support launching another general laboratory courier in Wiesbaden: established operators already market scheduled routes, express direct runs and documented handovers across the region. The first opportunity to validate is a narrowly scoped local overflow/relief-route subcontract for an existing medical-logistics operator. This is a market hypothesis, not a confirmed contract or evidence of unmet demand.
+
+See [docs/WIESBADEN-PILOT-OPPORTUNITY-RESEARCH.md](docs/WIESBADEN-PILOT-OPPORTUNITY-RESEARCH.md) for the competitor review, potential partner route, MVP scope, legal/operational gates and 30-day validation plan. Do not spend on a dedicated vehicle, cold-chain equipment or new platform features until an operator confirms a real paid need.
+
 ## Architecture & Technology Stack
 
 - **Backend**: Express.js (Node.js runtime) with Helmet, cookie-based session management, and Zod input validation.
